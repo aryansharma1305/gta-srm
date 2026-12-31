@@ -139,7 +139,7 @@ export function createLife(scene, world, loose) {
       for (const thing of [...vehicles, ...students, ...guards]) thing.ready = false
       scan = 0
     },
-    update(dt, player, stars, night, hour) {
+    update(dt, player, stars, night, hour, passenger = false) {
       const events = []
       clock += dt
       honk = Math.max(0, honk - dt)
@@ -214,7 +214,7 @@ export function createLife(scene, world, loose) {
         // Bump the player off the vehicle's long axis.
         const half = Math.max(0, v.spec.length / 2 - 0.8), t = Math.max(-half, Math.min(half, px * ax + py * ay))
         const gx = px - ax * t, gy = py - ay * t, gap = Math.hypot(gx, gy), reach = (v.type === 'bike' ? 0.45 : v.type === 'bus' ? 1.3 : 0.9) + 0.45
-        if (gap < reach && gap > 0.001) {
+        if (!passenger && gap < reach && gap > 0.001) {
           const nx = gx / gap, ny = gy / gap
           const pvx = player.riding ? player.motion.vx : player.foot.vx, pvy = player.riding ? player.motion.vy : player.foot.vy
           const closing = (v.speed * ax + v.kx - pvx) * nx + (v.speed * ay + v.ky - pvy) * ny

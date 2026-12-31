@@ -1,3 +1,7 @@
+import { grade } from './study.js'
+import { taxiPath } from './autoRide.js'
+import { projector } from './osm.js'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createColliders } from './collide.js'
@@ -77,4 +81,41 @@ test('attendance requires getting off at the drop-off and reaching the doors on 
   assert.equal(m.update(1, park, { riding: false }).type, 'step')
   assert.equal(m.update(1, door, { riding: true }), undefined)
   assert.equal(m.update(1, door, { riding: false }).type, 'win')
+})
+
+for (const [id, answers] of [['commute', [1, 0, 2]], ['practical', [1, 2, 0]]]) {
+  test(id + ' needs the ride, dismount, entrance and passing grade', () => {
+    const m = createMissions(), mission = MISSIONS.find(x => x.id === id)
+    const arrive = (place, riding) => m.update(1, name => name === place, { riding })
+    m.begin(mission)
+    assert.equal(m.submit(true), false)
+    assert.equal(arrive(mission.steps[0].to, true).type, 'step')
+    assert.equal(arrive('Tech Park', true), undefined)
+    assert.equal(arrive('Tech Park', false).type, 'step')
+    assert.equal(arrive('Tech Park entrance', false).type, 'lesson')
+    assert.equal(m.update(100, () => true), undefined)
+    assert.equal(m.done.has(id), false)
+    assert.equal(grade(id, answers.slice(0, 2)).passed, false)
+    assert.equal(grade(id, [0, 0, 0]).passed, false)
+    assert.equal(m.submit(grade(id, answers).passed).type, 'win')
+    assert.equal(m.done.has(id), true)
+    assert.equal(m.submit(true), false)
+  })
+}
+
+test('Auto Anna follows the mapped service road in both directions', () => {
+  const { elements } = JSON.parse(readFileSync(new URL('../public/campus.json', import.meta.url)))
+  const b = elements.find(e => e.id === 35460706).bounds
+  const project = projector((b.minlat + b.maxlat) / 2, (b.minlon + b.maxlon) / 2)
+  const roads = elements.filter(e => e.tags?.highway).map(e => ({
+    line: e.geometry.map(project), kind: ['path', 'footway', 'steps'].includes(e.tags.highway) ? 'path' : 'minor',
+  }))
+  const home = { x: -403, y: -811 }, gate = { x: -334, y: -62 }
+  for (const [start, end] of [[home, gate], [gate, home]]) {
+    const path = taxiPath(roads, start, end)
+    assert.ok(path.getLength() > 820 && path.getLength() < 845)
+    assert.ok(path.getPoint(0).distanceTo(start) < 1)
+    assert.ok(path.getPoint(1).distanceTo(end) < 1)
+    for (let i = 0; i < 100; i++) assert.ok(path.getPoint(i / 100).distanceTo(path.getPoint((i + 1) / 100)) < 8.5)
+  }
 })

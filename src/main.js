@@ -1,3 +1,5 @@
+import { createAuto } from './autoRide.js'
+import { createCampusUI } from './campusUI.js'
 import * as THREE from 'three'
 import { earthMaterial, loadAssets, roomGlow } from './assets.js'
 import { createAudio } from './audio.js'
@@ -53,6 +55,12 @@ function start(elements) {
   const hud = createHud(world), missions = createMissions(), audio = createAudio()
   const keys = new Set(), focus = new THREE.Vector3()
 
+  const campus = createCampusUI(keys, audio)
+  const taxi = createAuto(scene, world, player)
+  let journey
+  const stopNames = ['Abode Valley', 'Arch Gate', 'Java Green']
+  const localStop = () => !missions.active && starts.find(s => stopNames.includes(s.mission.start) &&
+    (s.mission.start === 'Java Green' ? Math.abs(player.x - 9) < 20 && player.y >= -68 && player.y < -52 : near(s, 10)))
   let saved = {}
   try { saved = JSON.parse(localStorage.getItem('gta-srm')) ?? {} } catch { /* damaged save: start fresh */ }
   let cash = Number.isFinite(saved.cash) ? saved.cash : 100, stars = 0, calm = 0, playing = false, showLabels = false, hurt = 0, immune = 0, retry
@@ -140,12 +148,16 @@ function start(elements) {
   const travel = name => {
     const spot = world.spots[name]
     // At Paari look east along the avenue towards the first turn.
-    player.place(spot.x, spot.y, name === 'Paari Hostel' ? -0.035 : roadHeading(spot))
+    player.place(spot.x, spot.y, spot.heading ?? (name === 'Paari Hostel' ? -0.035 : roadHeading(spot)))
+    player.pitch = spot.pitch ?? 0.16
     if (!player.riding) player.callScooter()
     life.reset()
   }
   const finish = event => {
     if (!event) return
+    if (event.type === 'lesson') {
+      return campus.lesson(event.mission, passed => finish(missions.submit(passed)))
+    }
     if (event.type === 'step') {
       audio.good()
       const next = event.mission.steps[missions.step]
@@ -205,7 +217,33 @@ function start(elements) {
     player.place(spot.x, spot.y, roadHeading(spot))
     if (!player.riding) player.callScooter()
   }
+  const atStop = ({ mission }) => {
+    if (player.down || (player.riding && !player.canPark)) return hud.note('Stop at the kerb first.')
+    const ride = (to, price) => {
+      if (stars) return hud.note('Lose security before catching an auto.')
+      cash -= price
+      save()
+      taxi.start(mission.start, to)
+      journey = campus.journey(to, () => {
+        journey = undefined
+        taxi.stop()
+        travel(to)
+        hud.note('“Here you go, thambi.”  −₹' + price)
+      })
+    }
+    const eat = (name, price, duration) => {
+      cash -= price
+      player.stamina = 1
+      player.boost = Math.max(duration, player.boost)
+      audio.good()
+      hud.note(name + '  −₹' + price + '  ·  Full stamina and ' + Math.ceil(player.boost) + 's of boost')
+      save()
+    }
+    campus.atStop(mission, cash, () => begin(mission), ride, eat)
+  }
   const act = () => {
+    const stop = localStop()
+    if (stop) return atStop(stop)
     const here = starts.find(s => near(s, 5))
     const stall = world.stalls.find(s => near(s, 4))
     if (here && !missions.active) {
@@ -270,19 +308,19 @@ function start(elements) {
   if (phone) createTouch($('touch'), keys, press, player)
   $('play').onclick = play
   addEventListener('keydown', event => {
-    if (!playing) return
+    if (!playing || campus.open) return
     if (event.metaKey || event.ctrlKey) return
     if (event.code === 'Escape') return pause()
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault()
     if (!event.repeat) press[event.code]?.()
-    keys.add(event.code)
+    if (!campus.open) keys.add(event.code)
   })
   addEventListener('keyup', event => keys.delete(event.code))
   addEventListener('blur', () => keys.clear())
-  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing) pause() })
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && playing && !campus.open) pause() })
   canvas.addEventListener('mousedown', () => { if (playing && !phone && !document.pointerLockElement) canvas.requestPointerLock()?.catch?.(() => {}) })
   addEventListener('mousemove', event => {
-    if (playing && !phone && (document.pointerLockElement || event.buttons)) player.look(event.movementX, event.movementY)
+    if (playing && !campus.open && !phone && (document.pointerLockElement || event.buttons)) player.look(event.movementX, event.movementY)
   })
   const resize = () => {
     camera.aspect = innerWidth / innerHeight
@@ -405,6 +443,7 @@ function start(elements) {
       s.mesh.visible = !missions.active
       s.mesh.material.opacity = glow(s) * (missions.done.has(s.mission.id) ? 0.4 : 1)
     }
+    const stop = localStop()
     const here = !missions.active && starts.find(s => near(s, 5))
     const stall = !player.riding && world.stalls.some(s => near(s, 4))
     const task = missions.active?.steps[missions.step]
@@ -413,6 +452,8 @@ function start(elements) {
       hud.prompt(phone ? 'Brake' : 'S', 'Slow down to park')
     } else if (player.riding && (task?.foot || (task?.park && near(target, task.radius)))) {
       hud.prompt(phone ? 'Ride' : 'F', 'Get off the scooty')
+    } else if (stop) {
+      hud.prompt('E', stop.mission.start === 'Java Green' ? 'Order food or start Lab Viva' : 'Auto Anna or start mission')
     } else if (here) hud.prompt('E', 'Start ' + here.mission.title)
     else if (player.riding && near(spray, 5)) hud.prompt('E', `Respray scooty, ₹${RESPRAY}${stars ? ', lose your stars' : ''}`)
     else if (stall) hud.prompt('E', 'Buy chai, ₹10')
@@ -438,6 +479,7 @@ function start(elements) {
     // Centre the shadow map on the menu landmark as well as on the rider.
     if (!playing && $('play').textContent !== 'Resume') focus.copy(world.at['Arch Gate'])
     climate.update(dt, focus, 90)
+    world.updateStops(player, climate.hour, dt)
     if (climate.thunder) {
       climate.thunder = false
       if (playing) audio.thunder()
@@ -507,7 +549,17 @@ function start(elements) {
   goal.visible = false
   let last = performance.now(), odd = false
   const frame = (dt, time) => {
-    if (playing) {
+    if (journey) {
+      const left = taxi.update(dt)
+      if (!left) return campus.arrive()
+      journey(left)
+      life.update(dt, player, 0, climate.night, climate.hour, true)
+      audio.update(true, player.speed, player.speed / 14, climate.rain)
+      player.follow(dt)
+    } else if (campus.open) {
+      if (campus.render(renderer, dt, time)) return
+      dt = 0 // freeze play, keep drawing the scene across orientation changes
+    } else if (playing) {
       dt *= effectsOnCrash.pace(dt)
       effectsOnCrash.update(dt, player.h)
       step(dt, time)

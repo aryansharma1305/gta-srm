@@ -33,6 +33,8 @@ export const TEA_SPOTS = [
 export const PLACES = [
   { name: 'Arch Gate', lat: 12.82305, lon: 80.04122, labelHeight: 27, view: [-62, 14, 8] },
   { name: 'Tech Park', lat: 12.8247, lon: 80.045582, view: [-10, 38, 175] },
+  { name: 'Java Green', lat: 12.82335, lon: 80.04448, view: [0, 6, 47] },
+  { name: 'Chola statue', lat: 12.822966, lon: 80.04277, labelHeight: 10, view: [0, 4, 17] },
   { name: 'Vendhar Square', lat: 12.823755, lon: 80.045633, view: [-105, 26, -28] },
   { name: 'Coffee House', lat: 12.8307389, lon: 80.0461094, labelHeight: 16, view: [-12, 7, -19] },
   { name: 'Paari Hostel', lat: 12.8225, lon: 80.04356, view: [-60, 30, -60] },

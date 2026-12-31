@@ -17,10 +17,10 @@ export function createChase(camera, colliders, reduced) {
     }
     const cut = !last || Math.hypot(last.x - p.x, last.y - p.y) > 5
     last = { x: p.x, y: p.y }
-    const reach = p.down ? 4.8 : p.riding ? 5.25 + fast * 1.35 : 4.15
+    const reach = p.passenger ? 6.7 : p.down ? 4.8 : p.riding ? 5.25 + fast * 1.35 : 4.15
     const load = p.riding && !reduced ? clamp(b.pitch * 3.8, -0.26, 0.18) : 0
     pull = cut ? 0 : lerp(pull, load, ease(6))
-    shoulder = lerp(shoulder, p.down || p.riding ? 0 : 0.43, cut ? 1 : ease(7))
+    shoulder = lerp(shoulder, p.passenger ? 1.4 : p.down || p.riding ? 0 : 0.43, cut ? 1 : ease(7))
     roll = cut ? 0 : lerp(roll, moving && !reduced ? b.lean * 0.07 : 0, ease(6))
     const eye = p.h + (p.down ? 0.95 : 1.35) + (p.riding ? b.z * 0.45 : 0)
     const c = Math.cos(p.yaw), s = Math.sin(p.yaw), pitch = Math.sin(p.pitch)

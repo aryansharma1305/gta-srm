@@ -1,3 +1,4 @@
+import { buildStops } from './campusModels.js'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { createBatch, tinted } from './batch.js'
@@ -123,6 +124,7 @@ export function buildWorld(scene, elements) {
   const shoppingStreet = roadIndex(roadLines.filter(r => ['trunk', 'tertiary', 'secondary'].includes(r.type)))
   const shopRandom = createRandom(31)
   for (const b of buildings) {
+    if (b.id === 188582617) continue // Java has an open shop front and its own collision outline.
     const fix = BUILDINGS[b.id] ?? {}
     const height = fix.height ?? buildingHeight(b)
     const [x, y] = toMetres({
@@ -281,6 +283,7 @@ export function buildWorld(scene, elements) {
   // Trees, kerbs and hedges keep off roads, buildings and these open areas: [x, y, half width, half depth].
   const open = [
     [at['Arch Gate'], 32, 34], [at['Vendhar Square'], 26, 75], [at['Tech Park'], 60, 32],
+    [at['Java Green'], 26, 35], [at['Chola statue'], 11, 11], [at['Abode Valley'], 30, 40],
     [cafe.position, 20, 20], [junction, 25, 25],
   ].map(([p, w, d]) => [p.x - w, -p.z - d, p.x + w, -p.z + d])
   const isOpen = ({ x, y }) => open.some(([x1, y1, x2, y2]) => x > x1 && x < x2 && y > y1 && y < y2)
@@ -339,6 +342,7 @@ export function buildWorld(scene, elements) {
     return [name, { x: n.x, y: n.y }]
   }))
   placeSpots['Tech Park entrance'] = entrance
+  const updateStops = buildStops(scene, solid, placeSpots)
   const cart = addJuiceCart(scene, placeSpots['Paari Hostel'], colliders)
   const canPlant = p => clearance(p.x, p.y) > 1.2 && !isOpen(p) && !wet(p) &&
     !boxes.some(([x1, y1, x2, y2]) => p.x > x1 - 2.5 && p.x < x2 + 2.5 && p.y > y1 - 2.5 && p.y < y2 + 2.5)
@@ -356,7 +360,10 @@ export function buildWorld(scene, elements) {
   // Keep the roadside cart and its customers clear of procedural tree trunks.
   const spots = [...verge, ...lawnEdge].map(vary).filter(canPlant)
     .filter(p => Math.abs(p.x - cart.position.x) > 2.6 || Math.abs(p.y + cart.position.z) > 2.6)
-  const isPalm = (_, i) => i % 9 === 0
+  for (const [x, y] of [[-6,-61], [1,-64], [23,-59], [28,-62]]) {
+    spots.push({ x, y, scale: 0.98, angle: x, color: new THREE.Color('#a5bc8a'), shade: true })
+  }
+  const isPalm = (p, i) => !p.shade && i % 9 === 0
   const planted = plant(spots.filter((p, i) => !isPalm(p, i)), spots.filter(isPalm))
   scene.add(...planted)
 
@@ -546,7 +553,7 @@ export function buildWorld(scene, elements) {
   return {
     labels, loose, breakers, bumpAt, cart, plantable: (x, y) => clearance(x, y) > 0.25 && !inBuilding({ x, y }, 0.3) && !isOpen({ x, y }) && !wet({ x, y }),
     colliders, closeUps, foliage: planted.slice(0, 2).flatMap(group => group.children), graph, clearance, inCampus, roads, stalls, lamps, at, signMaterial, roadMaterials,
-    spots: placeSpots, signal: { x: signal.position.x, y: -signal.position.z, flow, show: signal.userData.show },
+    spots: placeSpots, updateStops, signal: { x: signal.position.x, y: -signal.position.z, flow, show: signal.userData.show },
     bounds: { west, south }, buildings: boxes,
     shapes: {
       buildings: buildings.flatMap(polygons).map(({ outer }) => outer.map(toMetres)),
@@ -555,6 +562,8 @@ export function buildWorld(scene, elements) {
     },
     // Feet height: raised paving at the gate and Vendhar Square, road crown, or bare ground.
     heightAt(x, y) {
+      if (x > -12 && x < 30 && y > -67 && y < -53) return 0.075
+      if (Math.hypot(x + 177, y + 78) < 7.8) return 0.11
       const g = at['Arch Gate'], v = at['Vendhar Square']
       if (x > g.x - 21 && x < g.x - 1 && Math.abs(y + g.z) < 27) return 0.48
       if (x > v.x - 21 && x < v.x + 7 && Math.abs(y + v.z) < 67) return 0.42

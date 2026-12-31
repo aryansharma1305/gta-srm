@@ -49,6 +49,26 @@ export const MISSIONS = [
     ],
     win: 'What ID card? They were looking for someone else.', lose: 'Found you. The form has 14 pages.',
   },
+  {
+    id: 'commute', title: 'FIRST INTERNAL', start: 'Abode Valley', hour: 8.25, reward: 900,
+    intro: '“Leave Abode now. The first internal starts at nine.”',
+    steps: [
+      { to: 'Arch Gate', time: 155, radius: 12, text: 'Follow the lake road to Arch Gate' },
+      { to: 'Tech Park', time: 115, park: true, radius: 12, text: 'Park at Tech Park and get off' },
+      { to: 'Tech Park entrance', time: 30, foot: true, radius: 3, lesson: true, text: 'Run inside for the maths test' },
+    ],
+    win: 'Internal cleared. Your attendance is safe.', lose: 'See you at the retest.',
+  },
+  {
+    id: 'practical', title: 'LAB VIVA', start: 'Java Green', hour: 12.8, reward: 750,
+    intro: '“My lab record’s with Priya at the Chola statue. Get it before the viva!”',
+    steps: [
+      { to: 'Chola statue', time: 60, radius: 9, text: 'Collect the record at the Chola statue' },
+      { to: 'Tech Park', time: 100, park: true, radius: 12, text: 'Park at Tech Park with the record' },
+      { to: 'Tech Park entrance', time: 30, foot: true, radius: 3, lesson: true, text: 'Run inside for your Python viva' },
+    ],
+    win: 'Record signed. Lab cleared.', lose: 'The record needs another signature.',
+  },
 ]
 
 export function createMissions() {
@@ -57,12 +77,14 @@ export function createMissions() {
     const mission = state.active
     if (type === 'win') state.done.add(mission.id)
     state.active = null
+    state.inClass = false
     return { type, mission }
   }
   return Object.assign(state, {
     begin(mission) {
-      Object.assign(state, { active: mission, step: 0, left: mission.steps[0].time, bumps: 0, count: 0 })
+      Object.assign(state, { active: mission, inClass: false, step: 0, left: mission.steps[0].time, bumps: 0, count: 0 })
     },
+    submit: passed => state.inClass && finish(passed ? 'win' : 'lose'),
     fail: () => state.active && finish('lose'),
     // A spill. Food is on board from the second step, or from the start when the mission says loaded.
     bump() {
@@ -70,13 +92,17 @@ export function createMissions() {
     },
     // near(place) says whether the player stands at that place. seen: { knocked, stars } this frame. Returns an event or undefined.
     update(dt, near, { knocked = 0, stars = 0, riding, down } = {}) {
-      if (!state.active) return
+      if (!state.active || state.inClass) return
       state.left -= dt
       if (state.left <= 0) return finish('lose')
       const steps = state.active.steps, { to, knock, escape, park, foot, radius = 7 } = steps[state.step]
       state.count += knocked
       if ((park || foot) && (riding || down)) return
       if (knock ? state.count < knock : escape ? stars > 0 : !near(to, radius)) return
+      if (steps[state.step].lesson) {
+        state.inClass = true
+        return { type: 'lesson', mission: state.active }
+      }
       if (++state.step === steps.length) return finish('win')
       state.left = steps[state.step].time
       return { type: 'step', mission: state.active }

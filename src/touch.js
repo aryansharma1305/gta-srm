@@ -18,6 +18,12 @@ export function createTouch(root, keys, press, player) {
   stick.addEventListener('pointermove', event => { if (stick.hasPointerCapture(event.pointerId)) steer(event) })
   for (const type of ['pointerup', 'pointercancel']) stick.addEventListener(type, release)
   for (const button of root.querySelectorAll('button')) {
+    // Open interaction dialogs after the tap ends. Otherwise the synthetic
+    // click can land on a purchase or an answer in the newly opened panel.
+    if (button.dataset.press === 'KeyE') {
+      button.addEventListener('click', press.KeyE)
+      continue
+    }
     const held = button.dataset.hold?.split(' ') ?? []
     button.addEventListener('pointerdown', () => {
       held.forEach(key => keys.add(key))

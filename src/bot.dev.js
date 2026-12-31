@@ -1,5 +1,6 @@
 // Test driver, loaded by hand from the browser console: (await import('/src/bot.dev.js')).run('chai')
 import { nearest, route } from './graph.js'
+import { lessons } from './study.js'
 import { MISSIONS } from './missions.js'
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
@@ -11,8 +12,15 @@ export async function run(id, limit = 900) {
   g.stars = 0
   g.travel(mission.start)
   g.act()
+  const choices = () => [...document.querySelectorAll('#campus-panel[open] div button')]
+  choices().find(b => b.textContent.includes(mission.title))?.click()
   let falls = 0, hops = 0, t = 0, wedged = 0, way = [], goal = '', fallen = false, back = 0
   while (m.active && t < limit) {
+    if (m.inClass) {
+      for (const [, , answer] of lessons[id]) choices()[answer].click()
+      choices()[0].click()
+      break
+    }
     const goalStep = m.active.steps[m.step], cone = goalStep.knock && g.loose.cones().filter(c => !c.touched).reduce((a, c) => (Math.hypot(c.p.x - p.x, c.p.z + p.y) < Math.hypot(a.p.x - p.x, a.p.z + p.y) ? c : a))
     const end = cone ? { x: cone.p.x, y: -cone.p.z } : goalStep.to ? world.spots[goalStep.to] : g.cash >= 200 ? g.spray : world.spots['Estancia Apartments'], to = `${end.x},${end.y}`
     if (p.down) { falls += !fallen; fallen = true; keys.clear(); g.step(dt, t); t += dt; continue }
