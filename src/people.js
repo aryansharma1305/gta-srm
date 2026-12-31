@@ -133,13 +133,13 @@ export function reach(person, limb, target, bend) {
 }
 
 // Sits on a scooter: grips and feet are world positions.
-export function ride(person, dt, grips, feet, forward) {
+export function ride(person, dt, grips, feet, forward, pitch = 0) {
   loiter(person, 'sit', dt)
   person.updateMatrixWorld(true)
   const { bones } = person.userData
   // Lean the upper body forward a little, around the rider's own side axis.
   const axis = new THREE.Vector3(0, 1, 0).cross(forward).normalize()
-  bones.Spine.getWorldQuaternion(own).premultiply(spin.setFromAxisAngle(axis, 0.1))
+  bones.Spine.getWorldQuaternion(own).premultiply(spin.setFromAxisAngle(axis, 0.12 - pitch * 1.3))
   bones.Spine.quaternion.copy(bones.Spine.parent.getWorldQuaternion(parent).invert().multiply(own))
   bones.Spine.updateMatrixWorld(true)
   const down = new THREE.Vector3(0, -1, 0)

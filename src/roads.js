@@ -43,9 +43,9 @@ const CELL = 50, REACH = 20
 // Returns clearance(x, y): metres to the nearest road edge, negative on a road, Infinity beyond REACH.
 export function roadIndex(roads) {
   const cells = new Map()
-  for (const { line, width } of roads) {
+  for (const { line, width, height = 0 } of roads) {
     for (let i = 1; i < line.length; i++) {
-      const segment = [...line[i - 1], ...line[i], width / 2]
+      const segment = [...line[i - 1], ...line[i], width / 2, height]
       const [x1, y1, x2, y2] = segment
       const cell = v => Math.floor(v / CELL)
       for (let cx = cell(Math.min(x1, x2) - REACH); cx <= cell(Math.max(x1, x2) + REACH); cx++) {
@@ -57,13 +57,17 @@ export function roadIndex(roads) {
       }
     }
   }
-  return (x, y) => {
-    let best = Infinity
-    for (const [x1, y1, x2, y2, half] of cells.get(`${Math.floor(x / CELL)},${Math.floor(y / CELL)}`) ?? []) {
+  const sample = (x, y, elevation) => {
+    let best = elevation ? 0 : Infinity
+    for (const [x1, y1, x2, y2, half, height] of cells.get(`${Math.floor(x / CELL)},${Math.floor(y / CELL)}`) ?? []) {
       const dx = x2 - x1, dy = y2 - y1
       const t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)))
-      best = Math.min(best, Math.hypot(x - x1 - t * dx, y - y1 - t * dy) - half)
+      const gap = Math.hypot(x - x1 - t * dx, y - y1 - t * dy) - half
+      best = elevation ? Math.max(best, height * Math.max(0, Math.min(1, 1 - gap / 0.55))) : Math.min(best, gap)
     }
     return best
   }
+  const clearance = (x, y) => sample(x, y, false)
+  clearance.heightAt = (x, y) => sample(x, y, true)
+  return clearance
 }

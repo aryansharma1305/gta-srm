@@ -12,3 +12,5 @@ Unofficial fan parody. Not made by, linked to or approved by SRM Institute of Sc
 
 UI and crash-effect rules were informed by the `game-ui-ux` and `game-feel` guides in
 [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) (Apache-2.0). No code was copied.
+
+Anton and Barlow Condensed are distributed via Fontsource under the SIL Open Font License 1.1. See the [Anton](public/fonts/anton-LICENSE.txt) and [Barlow](public/fonts/barlow-condensed-LICENSE.txt) licenses.

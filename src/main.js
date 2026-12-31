@@ -55,7 +55,7 @@ function start(elements) {
 
   let saved = {}
   try { saved = JSON.parse(localStorage.getItem('gta-srm')) ?? {} } catch { /* damaged save: start fresh */ }
-  let cash = Number(saved.cash) || 100, stars = 0, calm = 0, playing = false, showLabels = false, hurt = 0, immune = 0, retry
+  let cash = Number.isFinite(saved.cash) ? saved.cash : 100, stars = 0, calm = 0, playing = false, showLabels = false, hurt = 0, immune = 0, retry
   if (Array.isArray(saved.done)) saved.done.forEach(id => missions.done.add(id))
   hud.jobs(MISSIONS, missions.done)
   const save = () => localStorage.setItem('gta-srm', JSON.stringify({ cash, done: [...missions.done], juice, coat }))
@@ -139,7 +139,8 @@ function start(elements) {
 
   const travel = name => {
     const spot = world.spots[name]
-    player.place(spot.x, spot.y, roadHeading(spot))
+    // At Paari look east along the avenue towards the first turn.
+    player.place(spot.x, spot.y, name === 'Paari Hostel' ? -0.035 : roadHeading(spot))
     if (!player.riding) player.callScooter()
     life.reset()
   }
@@ -147,7 +148,14 @@ function start(elements) {
     if (!event) return
     if (event.type === 'step') {
       audio.good()
-      return hud.note(event.mission.steps[missions.step].text)
+      const next = event.mission.steps[missions.step]
+      if (next.foot) {
+        const spot = world.spots[next.to]
+        player.yaw = Math.atan2(spot.y - player.y, spot.x - player.x)
+        player.pitch = 0.13
+        return hud.note(phone ? 'Hold Run and push forward.' : 'Hold Shift + W to run.', 2.5)
+      }
+      return hud.note(next.text)
     }
     const won = event.type === 'win'
     if (won) cash += event.mission.reward
@@ -183,7 +191,7 @@ function start(elements) {
       player.callScooter()
       player.mount()
     }
-    hud.banner(mission.title, mission.intro, 'good')
+    hud.note(mission.intro, 4)
   }
   const again = () => {
     if (!retry || missions.active) return
@@ -227,13 +235,13 @@ function start(elements) {
   const press = {
     KeyF: () => {
       if (!player.riding && !near(player.bike, 3.2)) hud.note('Your scooty is not here. Press G to call it.')
-      player.mount()
+      if (player.mount() === false) hud.note('Slow down before getting off.', 2)
     },
     KeyG: () => player.riding || player.callScooter(),
     KeyE: act,
     KeyR: again,
     KeyT: unstick,
-    KeyH: () => audio.horn(),
+    KeyH: () => { audio.horn(); life.horn() },
     KeyL: labels,
     KeyN: () => hud.note(audio.toggle() ? 'Sound off' : 'Sound on', 2),
     KeyP: () => pause(),
@@ -244,7 +252,9 @@ function start(elements) {
     document.body.classList.remove('playing')
     $('menu').hidden = false
     $('play').textContent = 'Resume'
+    $('story').textContent = missions.active ? missions.active.steps[missions.step].text : 'Free roam · SRM Kattankulathur'
     $('play').focus()
+    $('menu').scrollTop = 0
     if (document.pointerLockElement) document.exitPointerLock()
     audio.update(false, 0, 0, 0)
   }
@@ -256,10 +266,7 @@ function start(elements) {
     audio.start()
     // Some embedded browsers refuse mouse lock. Dragging still works there.
     if (!phone) canvas.requestPointerLock?.()?.catch?.(() => {})
-    if (!welcomed) hud.note(phone ? 'Tap E to start your first mission. Tap Ride for the scooty.' : 'Press E to start your first mission. F gets on the scooty.', 9)
-    welcomed = true
   }
-  let welcomed = missions.done.size > 0
   if (phone) createTouch($('touch'), keys, press, player)
   $('play').onclick = play
   addEventListener('keydown', event => {
@@ -339,13 +346,14 @@ function start(elements) {
     immune = Math.max(0, immune - dt)
     const bumped = player.update(dt, keys, climate.wet)
     feel(dt)
+    if (player.foot.step) audio.footstep(player.speed, player.offRoad)
     // Pushing the throttle but going nowhere: offer the way out.
     wedged = player.riding && player.throttle && Math.abs(player.speed) < 0.8 ? wedged + dt : 0
     if (wedged > 1.5) {
       wedged = -6
       hud.note(phone ? 'Stuck? Tap Road to get back on the road.' : 'Stuck? Press T to get back on the road.')
     }
-    const events = life.update(dt, player, stars, climate.night)
+    const events = life.update(dt, player, stars, climate.night, climate.hour)
     loose.update(dt, player)
     if (bumped > 3) events.push({ type: 'crash', force: bumped })
     for (const event of events) {
@@ -379,7 +387,7 @@ function start(elements) {
     }
     // Hopping over a speed breaker shakes the food too.
     if (player.landed > 2.4) finish(missions.bump())
-    finish(missions.update(dt, name => near(world.spots[name], 7), { knocked: player.struck.filter(h => h.body.kind === 'cone').length, stars }))
+    finish(missions.update(dt, (name, radius) => near(world.spots[name], radius), { riding: player.riding, down: !!player.down, knocked: player.struck.filter(h => h.body.kind === 'cone').length, stars }))
     const target = missions.active && aimOf(missions.active.steps[missions.step])
     goal.visible = !!target
     // With no mission running, the pink line leads to the next one.
@@ -387,7 +395,9 @@ function start(elements) {
     // Fades as you step in, so the glow never fills the camera.
     const glow = spot => Math.min(1, Math.max(0.04, (Math.hypot(spot.x - player.x, spot.y - player.y) - 4) / 14)) * (0.8 + Math.sin(time * 3) * 0.15)
     if (target) {
-      goal.position.set(target.x, 0.3, -target.y)
+      const task = missions.active.steps[missions.step]
+      goal.position.set(target.x, world.heightAt(target.x, target.y) + 0.02, -target.y)
+      goal.scale.setScalar(task.park ? 1.5 : 1)
       goal.material.opacity = glow(target)
     }
     sprayGlow.material.opacity = glow(spray)
@@ -397,7 +407,17 @@ function start(elements) {
     }
     const here = !missions.active && starts.find(s => near(s, 5))
     const stall = !player.riding && world.stalls.some(s => near(s, 4))
-    hud.prompt(...(here ? ['E', `Start mission: ${here.mission.title}`] : player.riding && near(spray, 5) ? ['E', `Respray scooty, ₹${RESPRAY}${stars ? ', lose your stars' : ''}`] : stall ? ['E', 'Buy chai, ₹10'] : !player.riding && !player.down && near(player.bike, 3.2) ? ['F', 'Ride scooty'] : ['', '']))
+    const task = missions.active?.steps[missions.step]
+    const brakeDistance = player.speed ** 2 / (climate.wet > 0.5 ? 11 : 15)
+    if (task?.park && player.riding && !player.canPark && near(target, task.radius + brakeDistance + 4)) {
+      hud.prompt(phone ? 'Brake' : 'S', 'Slow down to park')
+    } else if (player.riding && (task?.foot || (task?.park && near(target, task.radius)))) {
+      hud.prompt(phone ? 'Ride' : 'F', 'Get off the scooty')
+    } else if (here) hud.prompt('E', 'Start ' + here.mission.title)
+    else if (player.riding && near(spray, 5)) hud.prompt('E', `Respray scooty, ₹${RESPRAY}${stars ? ', lose your stars' : ''}`)
+    else if (stall) hud.prompt('E', 'Buy chai, ₹10')
+    else if (!task?.foot && !player.riding && !player.down && near(player.bike, 3.2)) hud.prompt('F', 'Ride scooty')
+    else hud.prompt('', '')
     hud.drawMap(dt, player, guide, [
       ...world.stalls.map(s => ({ ...s, color: '#c98b3a' })),
       { ...spray, color: '#28d7ff', keep: stars > 0 },
@@ -415,7 +435,9 @@ function start(elements) {
   let lampClock = 0
   function dress(dt, time) {
     focus.set(player.x, player.h, -player.y)
-    climate.update(dt, focus, 130)
+    // Centre the shadow map on the menu landmark as well as on the rider.
+    if (!playing && $('play').textContent !== 'Resume') focus.copy(world.at['Arch Gate'])
+    climate.update(dt, focus, 90)
     if (climate.thunder) {
       climate.thunder = false
       if (playing) audio.thunder()
@@ -480,6 +502,7 @@ function start(elements) {
   }
 
   for (const { sprite } of world.labels) sprite.visible = false
+  if (missions.done.has('attendance')) $('story').textContent = 'Attendance secured. Where to next?'
   travel('Paari Hostel')
   goal.visible = false
   let last = performance.now(), odd = false
@@ -491,9 +514,9 @@ function start(elements) {
       player.follow(dt)
     } else {
       // Slow orbit of the Arch Gate behind the title, or of the player when paused.
-      const paused = $('play').textContent === 'Resume', centre = paused ? focus : world.at['Arch Gate'], r = paused ? 9 : 46, a = Math.PI + Math.sin(time * 0.06) * 0.6
+      const paused = $('play').textContent === 'Resume', centre = paused ? focus : world.at['Arch Gate'], r = paused ? 9 : 44, a = Math.PI + Math.sin(time * 0.06) * 0.23
       camera.position.set(centre.x + Math.cos(a) * r, paused ? 4 : 9, centre.z + Math.sin(a) * r)
-      camera.lookAt(centre.x, paused ? 1 : 10, centre.z)
+      camera.lookAt(centre.x, paused ? 1 : 9, centre.z + (paused || innerWidth < 680 ? 0 : -13))
     }
     dress(playing ? dt : dt * 0.2, time)
     tracks.update(playing ? dt : 0, climate.day, innerHeight * sharpness)

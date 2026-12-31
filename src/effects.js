@@ -82,6 +82,7 @@ export function createEffects(renderer, scene, camera) {
     render(dt, climate, hurt) {
       p.copy(climate.sunDirection).multiplyScalar(5000).add(camera.position).project(camera)
       const facing = camera.getWorldDirection(forward).dot(climate.sunDirection)
+      shafts.enabled = facing > 0.25 && climate.day > 0.01 && climate.rain < 0.99
       shafts.uniforms.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5)
       shafts.uniforms.strength.value = Math.max(0, facing - 0.25) * climate.day * (1 - climate.rain) * 0.022
       // Daylight sky is far brighter than any lamp, so only night uses a low bloom threshold.

@@ -141,6 +141,12 @@ export function createArchGate() {
   batch.add('#dddddd', cylinder(0.08, 0.12, 9, 9, 14.6, 0))
   ;['#138808', '#ffffff', '#ff9933'].forEach((c, i) => batch.add(c, box(2.1, 0.47, 0.06, 10.1, 22.1 + i * 0.47, 0)))
 
+  // Navy wheel on the white stripe, visible from either side of the flag.
+  for (const z of [-0.035, 0.035]) {
+    batch.add('#101c79', new THREE.TorusGeometry(0.2, 0.013, 4, 32).translate(10.1, 22.805, z))
+    for (let i = 0; i < 12; i++) batch.add('#101c79', box(0.39, 0.009, 0.004, 0, -0.0045, 0)
+      .rotateZ(i * Math.PI / 12).translate(10.1, 22.805, z))
+  }
   statue(batch, WHITE, -21, 7)
   statue(batch, WHITE, -15.5, 7)
   statue(batch, '#c9952b', 16, 9)
@@ -167,11 +173,15 @@ export function createArchGate() {
   }
 
   const group = batch.build()
-  const sign = signMesh('SRM UNIVERSITY', 14, 1.7, '#7d6ba0')
+  const sign = signMesh('SRM UNIVERSITY', 16.5, 1.8, '#2b3974')
   sign.position.set(0, 12.75, front + 0.05)
   const floor = paving(54, 20)
   floor.position.set(0, 0.03, 11)
-  group.add(sign, floor)
+  const campus = signMesh('KATTANKULATHUR', 6.6, 0.53, '#2b3974')
+  campus.position.set(0, 11.8, front + 0.05)
+  const monogram = signMesh('SRM', 2.04, 0.75, '#233779')
+  monogram.position.set(0, 9, front + 0.52)
+  group.add(sign, campus, monogram, floor)
   // Faces west, towards GST Road. Raised so the paving covers the road strips.
   group.rotation.y = -Math.PI / 2
   group.position.y = 0.45
@@ -290,6 +300,18 @@ function createTechPark() {
   batch.add('#20262e', box(16, 11, 0.4, 4, 0, 12))
   batch.add(GOLD, box(18, 1.2, 5, 4, 11, 14))
   for (const x of [-4.5, 1.2, 6.8, 12.5]) batch.add(GOLD, box(0.9, 11, 0.9, x, 0, 15.8))
+  // Recessed glass lobby, aluminium mullions, door pulls and a shaded drop-off.
+  batch.add('#b9b6aa', box(26, 0.31, 8, 4, 0, 15))
+  for (let i = 0; i < 12; i++) {
+    const x = -3.7 + i * 1.4
+    batch.glass(i % 3 ? '#29445a' : '#36556a', box(1.36, 3.6, 0.1, x, 0.34, 12.32))
+    batch.add('#c6c6bb', box(0.05, 3.7, 0.15, x - 0.68, 0.31, 12.42))
+    batch.add('#ecdfbe', box(1.36, 0.095, 0.04, x, 1.61, 12.4))
+    if (i === 5 || i === 6) batch.add(WHITE, cylinder(0.035, 0.035, 0.83, x + (i === 5 ? 0.55 : -0.55), 1.05, 12.52))
+  }
+  batch.add('#1b3147', box(17.4, 0.74, 5.7, 4, 3.97, 15))
+  batch.add('#deaa37', box(17.5, 0.08, 5.75, 4, 4.71, 15))
+  for (const x of [-2, 4, 10]) batch.glow('#fff2cb', box(2.8, 0.04, 0.26, x, 3.94, 16.8))
   // Side and back windows.
   for (const [x, angle] of [[-37.3, -Math.PI / 2], [38.9, Math.PI / 2]]) {
     batch.add(FRAME, ...windowFrames(0, [-19, 19, 9], [3, height - 2, 14], 2, 1.5).map(g => g.rotateY(angle).translate(x, 0, -2.5))), batch.glass(GLASS, ...windowGrid(0, [-19, 19, 9], [3, height - 2, 14], 2, 1.5).map(g => g.rotateY(angle).translate(x, 0, -2.5)))
@@ -301,7 +323,9 @@ function createTechPark() {
   sign.position.set(4, 18.5, 12.3)
   const roofSign = signMesh('SRM TECH PARK', 14, 1.6, '#1fa3b8')
   roofSign.position.set(-27, height + 1, 18)
-  group.add(sign, roofSign)
+  const lobby = signMesh('TECH PARK    •    MAIN ENTRANCE', 8.2, 0.48, '#ffffff')
+  lobby.position.set(4, 4.34, 17.87)
+  group.add(sign, roofSign, lobby)
   return group
 }
 

@@ -13,6 +13,7 @@ import { BUILDINGS, PLACES, TEA_SPOTS } from './places.js'
 import { createGantry, createTeaStall, lampHead, lampMaterial, lampPole, powerPole, shopGlow } from './props.js'
 import { along, ribbon, roadIndex } from './roads.js'
 import { createRandom, facadeShader, facadeTextures, grainNormal, railingTexture, roadTexture, shopRooms, shopSigns } from './textures.js'
+import { addAvenue, addJuiceCart } from './avenue.js'
 import { parked } from './vehicles.js'
 
 const CAMPUS_BOUNDARY = 35460706 // OSM way: SRM Institute of Science and Technology
@@ -116,6 +117,7 @@ export function buildWorld(scene, elements) {
     }
   }
 
+  let entrance
   const extras = [], signs = [], shopSolid = [], shopLights = []
   const roadLines = tagged('highway').filter(e => !isFootpath(e)).map(e => ({ line: e.geometry.map(toMetres), width: 6, type: e.tags.highway }))
   const shoppingStreet = roadIndex(roadLines.filter(r => ['trunk', 'tertiary', 'secondary'].includes(r.type)))
@@ -130,6 +132,12 @@ export function buildWorld(scene, elements) {
     if (fix.model) {
       const model = MODELS[fix.model]()
       model.position.set(x, 0, -y)
+      if (fix.model === 'techPark') {
+        // Front portal is south of the footprint centre. Share its location with the GPS.
+        entrance = { x: x + 4, y: y - 17.6 }
+        for (const column of [-4.5, 1.2, 6.8, 12.5]) colliders.post(x + column, y - 15.8, 0.52)
+        solid(model, -4, 11.8, 12, 12.2)
+      }
       scene.add(model)
     } else {
       const shapes = extrude(b, height)
@@ -207,10 +215,12 @@ export function buildWorld(scene, elements) {
     return x > west + 180 && x < -west && y > south && y < -south
   }
   // Tiny height steps stop overlapping roads from flickering at junctions.
-  const strip = (list, base) => list.flatMap(({ line, width }, index) => {
+  const strip = (list, base) => list.flatMap((road, index) => {
+    const { line, width } = road
     const edges = ribbon(line, width)
     if (!edges.length) return []
     const height = base + (index % 12) * 0.006
+    road.height = height
     const position = [], uv = [], faces = []
     edges.forEach(({ left, right, distance }, i) => {
       position.push(left[0], height, -left[1], right[0], height, -right[1])
@@ -260,11 +270,11 @@ export function buildWorld(scene, elements) {
   cafe.rotation.y = Math.atan2(-0.69, -0.72)
   for (const [x1, z1, x2, z2] of [[-7, -4.2, 7, -3.8], [-7.2, -4, -6.8, 4], [6.8, -4, 7.2, 4], [-7, 7.8, -1.2, 8.2], [1.2, 7.8, 7, 8.2], [-2.5, -2.4, 4.5, -1.4]]) solid(cafe, x1, z1, x2, z2, z2 < 5)
   scene.add(gate, signal, cafe)
-  for (const [color, east, south, turn] of [['#26282b', -13, -11, 0.5], ['#f0f0ec', -14, 15, 1.4]]) {
-    const car = parked('car', color)
+  for (const [color, east, south, turn] of [['#efae1a', -13, -11, 0.5], ['#f8bf2a', -14, 15, 1.4], ['#e9a619', -14, 19, 1.32]]) {
+    const car = parked('auto', color)
     car.position.copy(at['Arch Gate']).add(new THREE.Vector3(east, 0.45, south))
     car.rotation.y = turn
-    solid(car, -2, -0.9, 2, 0.9, false)
+    solid(car, -1.35, -0.65, 1.35, 0.65, false)
     scene.add(car)
   }
 
@@ -314,13 +324,22 @@ export function buildWorld(scene, elements) {
   const busLane = roads.filter(road => road.service).flatMap(road => along(road.line, 13, -(road.width / 2 + 1.6)))
     .filter(p => Math.hypot(p.x - busX, p.y - busY) < 90 && clearance(p.x, p.y) > 0.2 && !inBuilding(p, 2)).slice(0, 4)
   for (const p of busLane) {
-    const bus = parked('bus', '#f0b51c', 'COLLEGE BUS')
+    const bus = parked('bus', '#f0b51c', 'SRM   •   CAMPUS SHUTTLE')
     bus.position.set(p.x, 0.1, -p.y)
     bus.rotation.y = p.angle
     solid(bus, -5.2, -1.25, 5.2, 1.25)
     scene.add(bus)
     open.push([p.x - 7, p.y - 7, p.x + 7, p.y + 7])
   }
+  const graph = buildGraph(roads)
+  // Every named place gets a reachable point on a walkable road.
+  const placeSpots = Object.fromEntries(PLACES.map(({ name }) => {
+    const aim = name === 'Tech Park' ? { x: entrance.x - 12, y: entrance.y - 5 } : { x: at[name].x, y: -at[name].z }
+    const n = graph[nearest(graph, aim.x, aim.y, n => n.edges.some(e => !e.trunk && e.kind !== 'path') && (name === 'Tech Park' ? !colliders.push(n.x, n.y, 1).hit : !inBuilding(n, 1.5)))]
+    return [name, { x: n.x, y: n.y }]
+  }))
+  placeSpots['Tech Park entrance'] = entrance
+  const cart = addJuiceCart(scene, placeSpots['Paari Hostel'], colliders)
   const canPlant = p => clearance(p.x, p.y) > 1.2 && !isOpen(p) && !wet(p) &&
     !boxes.some(([x1, y1, x2, y2]) => p.x > x1 - 2.5 && p.x < x2 + 2.5 && p.y > y1 - 2.5 && p.y < y2 + 2.5)
   const vary = p => ({
@@ -334,7 +353,9 @@ export function buildWorld(scene, elements) {
       .filter(p => inCampus(p) ? random() < 0.9 : random() < 0.55)
   })
   const lawnEdge = tagged('leisure').flatMap(polygons).flatMap(({ outer }) => along(outer.map(toMetres), 9, 2))
+  // Keep the roadside cart and its customers clear of procedural tree trunks.
   const spots = [...verge, ...lawnEdge].map(vary).filter(canPlant)
+    .filter(p => Math.abs(p.x - cart.position.x) > 2.6 || Math.abs(p.y + cart.position.z) > 2.6)
   const isPalm = (_, i) => i % 9 === 0
   const planted = plant(spots.filter((p, i) => !isPalm(p, i)), spots.filter(isPalm))
   scene.add(...planted)
@@ -444,7 +465,6 @@ export function buildWorld(scene, elements) {
   const wire = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wires, 3))
   scene.add(new THREE.LineSegments(wire, new THREE.LineBasicMaterial({ color: '#17181a' })))
 
-  const graph = buildGraph(roads)
   // Signal pole goes in the median: halfway between this carriageway and the closest opposite one.
   const here = nearest(graph, junction.x, -junction.z, n => n.edges.some(e => e.trunk && !e.wrong))
   const flow = Math.atan2(graph[graph[here].edges.find(e => e.trunk && !e.wrong).to].y - graph[here].y,
@@ -490,7 +510,7 @@ export function buildWorld(scene, elements) {
     for (let i = 0; i < at.count; i++) at.setY(i, rise(at.getX(i)))
     strip.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3))
     strip.computeVertexNormals()
-    return strip.rotateY(p.angle).translate(p.x, 0.245, -p.y)
+    return strip.rotateY(p.angle).translate(p.x, clearance.heightAt(p.x, p.y) + 0.004, -p.y)
   })
   if (humpShapes.length) {
     const strip = new THREE.Mesh(mergeGeometries(humpShapes), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }))
@@ -520,15 +540,11 @@ export function buildWorld(scene, elements) {
     loose.push({ x: best.x - Math.cos(best.angle) * 1.6, y: best.y - Math.sin(best.angle) * 1.6, kind: 'drum' })
   }
 
-  // Every named place gets a reachable point on a walkable road.
-  const placeSpots = Object.fromEntries(PLACES.map(({ name }) => {
-    const n = graph[nearest(graph, at[name].x, -at[name].z, n => n.edges.some(e => !e.trunk && e.kind !== 'path') && !inBuilding(n, 1.5))]
-    return [name, { x: n.x, y: n.y }]
-  }))
+  addAvenue(scene, placeSpots['Paari Hostel'], colliders, clearance.heightAt)
   const [west, south] = toMetres({ lat: bounds.minlat, lon: bounds.minlon })
 
   return {
-    labels, loose, breakers, bumpAt, plantable: (x, y) => clearance(x, y) > 0.25 && !inBuilding({ x, y }, 0.3) && !isOpen({ x, y }) && !wet({ x, y }),
+    labels, loose, breakers, bumpAt, cart, plantable: (x, y) => clearance(x, y) > 0.25 && !inBuilding({ x, y }, 0.3) && !isOpen({ x, y }) && !wet({ x, y }),
     colliders, closeUps, foliage: planted.slice(0, 2).flatMap(group => group.children), graph, clearance, inCampus, roads, stalls, lamps, at, signMaterial, roadMaterials,
     spots: placeSpots, signal: { x: signal.position.x, y: -signal.position.z, flow, show: signal.userData.show },
     bounds: { west, south }, buildings: boxes,
@@ -540,8 +556,10 @@ export function buildWorld(scene, elements) {
     // Feet height: raised paving at the gate and Vendhar Square, road crown, or bare ground.
     heightAt(x, y) {
       const g = at['Arch Gate'], v = at['Vendhar Square']
-      if ((x > g.x - 21 && x < g.x - 1 && Math.abs(y + g.z) < 27) || (x > v.x - 21 && x < v.x + 7 && Math.abs(y + v.z) < 67)) return 0.46
-      return THREE.MathUtils.clamp(0.3 - clearance(x, y) * 0.4, 0.12, 0.3)
+      if (x > g.x - 21 && x < g.x - 1 && Math.abs(y + g.z) < 27) return 0.48
+      if (x > v.x - 21 && x < v.x + 7 && Math.abs(y + v.z) < 67) return 0.42
+      if (Math.abs(x - entrance.x) < 13 && y > entrance.y - 1.4 && y < entrance.y + 6.6) return 0.31
+      return clearance.heightAt(x, y)
     },
   }
 }

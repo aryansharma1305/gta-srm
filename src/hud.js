@@ -33,19 +33,24 @@ export function createHud(world) {
   }
   fill(world.shapes.buildings, '#59605c')
 
+  const run = document.querySelector('[data-hold]')
+  const call = document.querySelector('[data-press=KeyG]')
+  const mount = document.querySelector('[data-press=KeyF]')
   const mini = $('map').getContext('2d'), size = $('map').width
-  let way = [], sinceRoute = 9, bannerTimer, noteTimer, place
+  let previousTarget, way = [], sinceRoute = 9, bannerTimer, noteTimer, place
   const STAR = '<svg viewBox="0 0 24 24"><path d="m12 2 3 6.6 7.2.8-5.4 4.8 1.6 7.1L12 17.6l-6.4 3.7 1.6-7.1L1.8 9.4l7.2-.8z"/></svg>'
   $('stars').innerHTML = STAR.repeat(3)
   const put = (element, text) => { if (element.textContent !== text) element.textContent = text }
   const hud = {
     // GPS line over the map, recalculated once a second.
     drawMap(dt, player, target, dots) {
+      if (previousTarget?.x !== target?.x || previousTarget?.y !== target?.y) sinceRoute = 9
+      previousTarget = target
       if (target && (sinceRoute += dt) > 1) {
         sinceRoute = 0
         const g = world.graph, open = n => n.edges.length > 0
         way = route(g, nearest(g, player.x, player.y, open), nearest(g, target.x, target.y, open))
-        if (!way.length) way = [[player.x, player.y]]
+        if (!way.length || (!player.riding && Math.hypot(target.x - player.x, target.y - player.y) < 35)) way = [[player.x, player.y]]
         way.push([target.x, target.y])
       }
       if (!target) { way = []; sinceRoute = 9 }
@@ -62,7 +67,8 @@ export function createHud(world) {
         mini.strokeStyle = '#ff4fc3'
         mini.lineWidth = (7 * SCALE) / zoom
         mini.beginPath()
-        trace(mini, way)
+        mini.moveTo(px(player.x), py(player.y))
+        for (const [x, y] of way) mini.lineTo(px(x), py(y))
         mini.stroke()
       }
       mini.restore()
@@ -70,17 +76,22 @@ export function createHud(world) {
       for (const { x, y, color, letter, keep } of dots) {
         const dx = (x - player.x) * zoom, dy = -(y - player.y) * zoom
         let mx = size / 2 + dx * c - dy * s, my = size * 0.62 + dx * s + dy * c
-        if (keep) { mx = Math.max(16, Math.min(size - 16, mx)); my = Math.max(16, Math.min(size - 16, my)) }
+        if (keep) {
+          const centre = size / 2
+          const ratio = Math.max(1, Math.hypot(mx - centre, my - centre) / (centre - 21))
+          mx = centre + (mx - centre) / ratio
+          my = centre + (my - centre) / ratio
+        }
         if (mx < 0 || my < 0 || mx > size || my > size) continue
         mini.fillStyle = color
         mini.beginPath()
-        mini.arc(mx, my, letter ? 13 : 7, 0, 7)
+        mini.arc(mx, my, letter ? 16 : 9, 0, 7)
         mini.fill()
         if (!letter) continue
         mini.fillStyle = '#111'
-        mini.font = '800 17px system-ui'
+        mini.font = '800 21px system-ui'
         mini.textAlign = 'center'
-        mini.fillText(letter, mx, my + 6)
+        mini.fillText(letter, mx, my + 7)
       }
       // The player always sits in the same spot; the arrow shows which way they face.
       mini.save()
@@ -102,11 +113,14 @@ export function createHud(world) {
       ;[...$('stars').children].forEach((star, i) => star.classList.toggle('on', i < stars))
       $('stars').setAttribute('aria-label', `Security alert: ${stars} of 3`)
       const kmh = Math.round(Math.abs(player.speed) * 3.6)
+      put(run, player.riding ? 'Brake' : 'Run')
+      put(mount, player.riding ? 'Get off' : 'Ride')
+      call.hidden = player.riding
       $('dial').hidden = !player.riding
       $('dial').classList.toggle('boost', player.boost > 0)
-      put($('speed').firstElementChild, String(kmh))
+      put($('speed').firstElementChild, (player.speed < -0.25 ? 'R ' : '') + kmh)
       $('needle').style.strokeDasharray = `${Math.min(75, (kmh / 100) * 75)} 100`
-      put($('next'), next)
+      put($('next'), mission.active?.steps[mission.step].to?.replace('Tech Park entrance', 'Entrance') || (away < 6 ? 'You’re here' : next))
       put($('away'), !(away > 12) ? '' : away > 950 ? `${(away / 1000).toFixed(1)} km` : `${Math.round(away / 10) * 10} m`)
       $('stamina').value = player.stamina
       const active = mission.active, goal = $('goal')
@@ -125,9 +139,10 @@ export function createHud(world) {
       $('prompt').replaceChildren(...(text ? [Object.assign(document.createElement('kbd'), { textContent: key }), text] : []))
     },
     jobs(missions, done) {
+      put($('passed'), missions.filter(m => done.has(m.id)).length + ' / ' + missions.length)
       $('jobs').replaceChildren(...missions.map((m, i) => {
         const row = document.createElement('li'), ticked = done.has(m.id)
-        row.className = `panel ${ticked ? 'done' : ''}`
+        row.className = ticked ? 'done' : ''
         const badge = Object.assign(document.createElement('i'), { textContent: ticked ? '✓' : i + 1 }), text = document.createElement('div')
         text.append(Object.assign(document.createElement('b'), { textContent: m.title }), Object.assign(document.createElement('span'), { textContent: `Starts at ${m.start}` }))
         row.append(badge, text, Object.assign(document.createElement('output'), { textContent: ticked ? 'Passed' : `₹${m.reward}` }))

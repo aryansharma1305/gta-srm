@@ -32,6 +32,20 @@ export async function loadVehicles() {
   }))
   for (const [type, { riders = [] }] of Object.entries(TRAFFIC)) {
     layers[type] = shapes.get(type).map(([geometry, material]) => ({ geometry, material }))
+    // Bilingual route boards and locally painted rear lettering follow traffic
+    // in the same instance batches as the bodywork.
+    if (type === 'bus' || type === 'auto') {
+      const bus = type === 'bus'
+      const legend = bus ? 'தாம்பரம்    •    TAMBARAM' : 'SOUND HORN'
+      const plate = signMesh(legend, bus ? 1.91 : 0.84, bus ? 0.23 : 0.103, '#ffde73', true)
+      plate.geometry.rotateY(-Math.PI / 2).translate(bus ? -5.32 : -1.35, bus ? 2.21 : 1.1, 0)
+      layers[type].push({ geometry: plate.geometry, material: plate.material })
+      if (bus) {
+        const board = signMesh('காட்டாங்குளத்தூர்   •   KATTANKULATHUR', 1.94, 0.21, '#ffdf8b', true)
+        board.geometry.rotateY(Math.PI / 2).translate(5.4, 2.4, 0)
+        layers[type].push({ geometry: board.geometry, material: board.material })
+      }
+    }
     riders.forEach(([name, posture], k) => layers[type].push(...bakeRider(name, posture).map(part => ({ ...part, slot: k, slots: riders.length }))))
   }
 }
@@ -72,11 +86,12 @@ export function parked(type, color, name) {
 
 // The player's retro scooter: original and unbranded. Returns the group plus its spinning and steering parts.
 export function createScooter() {
+  const tail = tailMaterial.clone()
   const teal = Object.assign(paint.clone(), { name: 'respray', color: new THREE.Color('#1a9c94') })
   const part = (name, parent) => {
     const holder = new THREE.Group()
     for (const [geometry, material] of shapes.get(name)) {
-      const mesh = new THREE.Mesh(geometry, material === paint ? teal : material)
+      const mesh = new THREE.Mesh(geometry, material === paint ? teal : material === tailMaterial ? tail : material)
       mesh.castShadow = mesh.receiveShadow = true
       holder.add(mesh)
     }
@@ -94,5 +109,5 @@ export function createScooter() {
   // Turn the handlebar around the steering column instead of the scooter's middle.
   for (const child of steer.children) child.position.x -= 0.36
   steer.position.x = 0.36
-  return Object.assign(group, { lean, steer, wheels })
+  return Object.assign(group, { lean, steer, wheels, tail })
 }

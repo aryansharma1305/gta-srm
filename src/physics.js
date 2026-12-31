@@ -9,23 +9,32 @@ const spring = (value, speed, target, stiffness, damping, dt) => {
   return [value + speed * dt, speed]
 }
 
-export const newBike = () => ({ x: 0, y: 0, vx: 0, vy: 0, heading: 0, yaw: 0, lean: 0, leanV: 0, pitch: 0, pitchV: 0, sag: 0, sagV: 0, z: 0, vz: 0, bump: 0, slip: 0, speed: 0, air: 0 })
+export const newBike = () => ({ x: 0, y: 0, vx: 0, vy: 0, heading: 0, yaw: 0, lean: 0, leanV: 0, pitch: 0, pitchV: 0, sag: 0, sagV: 0, z: 0, vz: 0, bump: 0, slip: 0, speed: 0, air: 0, throttle: 0, brake: 0, steer: 0, stopping: false, launch: 0, front: 0, rear: 0 })
 
 // One short step (keep dt under 1/60). gas and steer run -1 to 1; steer is positive to the left.
 // road: { grip, drag, top, bump(x, y) } where bump is the height of speed breakers. Returns the landing speed, 0 if none.
 export function rideBike(b, { gas, steer, handbrake }, { grip, drag, top, bump }, dt) {
-  const hold = grip * G, flying = b.z > b.bump + 0.01
+  const hold = grip * G, flying = b.air > 0
   let u = b.vx * Math.cos(b.heading) + b.vy * Math.sin(b.heading), push = 0
-  const against = most => -Math.sign(u) * Math.min(Math.abs(u) / dt, most)
+  // A new press from rest walks the bike backwards. Holding the brake never selects reverse.
+  b.stopping = gas < 0 && (b.stopping || u > 0.08)
+  b.throttle += ((handbrake ? 0 : Math.max(0, gas)) - b.throttle) * (1 - Math.exp(-dt * (gas > 0 ? 8 : 22)))
+  b.brake += ((b.stopping || handbrake ? 1 : 0) - b.brake) * (1 - Math.exp(-dt * 18))
+  b.steer += (steer - b.steer) * (1 - Math.exp(-dt * (steer ? 9 : 13)))
   if (!flying) {
-    if (gas > 0) push = u < 0 ? hold * 0.9 : Math.min(7.2 * (1 - u / top), hold * 0.8)
-    else if (gas < 0) push = u > 0.2 ? Math.max(-hold * 0.92, -u / dt) : u > -3 ? -3 : 0
-    else push = against(0.8 + u * u * 0.006)
-    if (handbrake) push = against(hold * 0.5)
-    push += against(drag)
-    // Tight at walking pace, limited by tyre grip at speed. A locked rear wheel swings round further.
-    const turn = steer * Math.sign(u) * Math.min(Math.abs(u) * 0.47, (hold * 0.95) / Math.max(Math.abs(u), 1)) * (handbrake ? 1.7 : 1)
-    b.yaw += (turn - b.yaw) * (1 - Math.exp(-dt * 9))
+    const resist = force => -Math.sign(u) * Math.min(Math.abs(u) / dt, force + drag)
+    if (handbrake) push = resist(hold * 0.52)
+    else if (b.stopping) push = resist(Math.min(8.5, hold * 0.78) * b.brake)
+    else if (gas < 0) push = clamp((-2 - u) / dt, -3 + drag, 3)
+    else if (gas > 0) {
+      // Short clutch take-up, then a broad torque band with less pull near top speed.
+      const drive = 5.2 * (1 - (Math.max(0, u) / top) ** 2) - drag
+      push = u < 0 ? hold * 0.78 : b.throttle * drive
+      if (u > top) push = resist(1.5)
+    } else push = resist(0.72 + u * u * 0.005)
+    // Steering lock at walking pace, limited by tyre grip at speed.
+    const turn = b.steer * Math.sign(u) * Math.min(Math.abs(u) * 0.47, (hold * 0.91) / Math.max(Math.abs(u), 1)) * (handbrake ? 1.8 : 1)
+    b.yaw += (turn - b.yaw) * (1 - Math.exp(-dt * 10))
   }
   b.heading += b.yaw * dt
   const c = Math.cos(b.heading), s = Math.sin(b.heading)
@@ -36,7 +45,8 @@ export function rideBike(b, { gas, steer, handbrake }, { grip, drag, top, bump }
     // Braking and cornering share the same grip, so braking hard in a bend slides.
     const left = Math.sqrt(Math.max(hold * hold - push * push, (hold * 0.3) ** 2)) * (handbrake ? 0.34 : 1)
     side -= clamp(side, -left * dt, left * dt)
-    u += push * dt
+    const next = u + push * dt
+    u = (handbrake || b.stopping || gas === 0) && next * u <= 0 ? 0 : next
   }
   b.vx = u * c - side * s
   b.vy = u * s + side * c
@@ -47,21 +57,34 @@ export function rideBike(b, { gas, steer, handbrake }, { grip, drag, top, bump }
   // Speed breakers throw the scooter up; gravity brings it back.
   const before = b.bump
   let landing = 0
-  b.bump = bump(b.x, b.y)
-  const fall = b.z + b.vz * dt - G * dt * dt / 2
-  if (fall > b.bump + 0.012) {
-    b.z = fall
+  // Sample each axle at its contact patch. The fork rises before the rear wheel.
+  b.front = bump(b.x + c * 0.63, b.y + s * 0.63)
+  b.rear = bump(b.x - c * 0.63, b.y - s * 0.63)
+  b.bump = Math.max(b.front, b.rear)
+  // Keep the strongest upward input during compression. At the crest the
+  // suspension releases it. A fixed height tolerance made launch depend on fps.
+  const rise = (b.bump - before) / dt
+  if (!flying && rise > 0) b.launch = Math.max(b.launch, clamp((rise - 1.5) * 0.9, 0, 2.65))
+  if (!flying && rise <= 0 && b.launch > 0.35) {
+    b.vz = b.launch
+    b.launch = 0
+  }
+  if (flying || b.vz > 0) {
+    b.z += b.vz * dt - G * dt * dt / 2
     b.vz -= G * dt
     b.air += dt
-  } else {
-    if (b.air > 0.05) landing = Math.max(0, (b.bump - before) / dt * 0.4 - b.vz)
-    b.air = 0
+    if (b.z <= b.bump) {
+      if (b.air > 0.05) landing = Math.max(0, rise * 0.4 - b.vz)
+      b.air = b.vz = 0
+    }
+  }
+  if (!b.air) {
     b.z = b.bump
-    b.vz = clamp(((b.bump - before) / dt) * 0.7, -1, 3) // suspension soaks up the rest
-    b.sagV -= landing * 0.55 + Math.max(0, b.vz) * dt * 9
+    if (!b.bump) b.launch = 0
+    b.sagV -= landing * 0.55 + Math.max(0, rise) * dt * 6
   }
   ;[b.lean, b.leanV] = spring(b.lean, b.leanV, clamp(Math.atan((b.yaw * u) / G) * 0.72, -0.75, 0.75), 95, 15, dt)
-  ;[b.pitch, b.pitchV] = spring(b.pitch, b.pitchV, flying ? 0.1 : push * 0.011, 130, 13, dt)
+  ;[b.pitch, b.pitchV] = spring(b.pitch, b.pitchV, flying ? -0.025 : push * 0.007 + (b.front - b.rear) / 1.26, 130, 13, dt)
   ;[b.sag, b.sagV] = spring(b.sag, b.sagV, 0, 210, 12, dt)
   b.sag = clamp(b.sag, -0.13, 0.08)
   return landing

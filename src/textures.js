@@ -307,10 +307,10 @@ export const railingTexture = () => canvasTexture(128, 128, (ctx, w, h) => {
 })
 
 const SHOPS = [
-  ['TEA & SNACKS', '#b3261e', '#ffe9a8'], ['BIRYANI HOUSE', '#0d5c2f', '#ffd84d'], ['XEROX & PRINT', '#14489c', '#ffffff'],
-  ['MOBILE WORLD', '#e65a00', '#ffffff'], ['MEDICALS', '#ffffff', '#0b7a3b'], ['JUICE CORNER', '#f0b400', '#7a1020'],
-  ['TIFFIN CENTRE', '#7a1020', '#ffe9a8'], ['BAKERY', '#5a2d14', '#ffd9a0'], ['SALON', '#111111', '#f5f5f5'],
-  ['FANCY STORE', '#a01870', '#ffffff'], ['STUDENT MESS', '#0a6e78', '#ffffff'], ['BIKE SERVICE', '#1b1b1b', '#ffcc00'],
+  ['டீ  •  TEA & BAJJI', '#b3261e', '#ffe9a8'], ['AMBUR BIRYANI', '#0d5c2f', '#ffd84d'], ['XEROX • RECORD BINDING', '#14489c', '#ffffff'],
+  ['MOBILE WORLD', '#e65a00', '#ffffff'], ['MEDICALS', '#ffffff', '#0b7a3b'], ['FRESH LIME • SODA', '#f0b400', '#7a1020'],
+  ['இட்லி  •  IDLI DOSA', '#7a1020', '#ffe9a8'], ['BAKERY', '#5a2d14', '#ffd9a0'], ['SALON', '#111111', '#f5f5f5'],
+  ['FANCY STORE', '#a01870', '#ffffff'], ['மெஸ்  •  STUDENT MESS', '#0a6e78', '#ffffff'], ['PUNCTURE • BIKE SERVICE', '#1b1b1b', '#ffcc00'],
   ['STATIONERY', '#ffffff', '#1a3fa0'], ['PARCEL POINT', '#c21f1f', '#ffffff'], ['FRUIT SHOP', '#2c7d1f', '#ffffff'],
   ['PG & HOSTEL', '#ffcf1f', '#141414'],
 ]

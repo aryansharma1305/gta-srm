@@ -30,3 +30,11 @@ Open the address it prints, usually http://localhost:5173. `npm test` runs the t
 Phones get on-screen controls.
 
 Sources and licences are in [CREDITS.md](CREDITS.md).
+
+## Campus handling edition
+
+On a Mac with Node installed, double-click **Play SRM.command** in the extracted project. The first start downloads dependencies. Keep the Terminal window open while playing.
+
+Start at Paari Hostel and press E to begin **75% Attendance**. Follow the pink route. Hold S to brake. From a stop, release and press S again to back up. Space locks the rear wheel. Slow to walking pace and press F inside the Tech Park parking zone. Run to the blue canopy with Shift + W. On phones, use the stick and the Brake, Get off and Run buttons. The horn gives pedestrians a chance to move aside.
+
+The Tech Park lobby, street cart, traffic lettering and hostel signs are interpretations for gameplay. Please check them against campus photographs before treating their appearance or position as accurate. Class rushes and mission timing are fictional.

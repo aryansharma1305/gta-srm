@@ -104,3 +104,40 @@ test('a falling body never goes through a wall', () => {
     for (const [name, p] of Object.entries(fall.points)) assert.ok(p.now.x < 0.02, `${name} at ${p.now.x} in frame ${i}`)
   }
 })
+
+test('brake holds at rest until a fresh press to back up, including on dirt', () => {
+  for (const drag of [0, 1.7]) {
+    const road = { ...ROAD, drag }
+    const b = Object.assign(newBike(), { vx: 14 })
+    drive(b, { gas: -1 }, 3, road)
+    assert.ok(Math.abs(b.vx) < 1e-5, `rolled backwards at ${b.vx}`)
+    drive(b, {}, 0.1, road)
+    drive(b, { gas: -1 }, 3, road)
+    assert.ok(b.vx < -1 && b.vx >= -2.01)
+    drive(b, {}, 4, road)
+    assert.ok(Math.abs(b.vx) < 1e-5)
+  }
+})
+
+test('throttle and brake build progressively and wet braking takes longer', () => {
+  const b = newBike()
+  drive(b, { gas: 1 }, 0.05)
+  assert.ok(b.vx > 0 && b.vx < 0.2)
+  const stop = grip => {
+    const bike = Object.assign(newBike(), { vx: 14 })
+    drive(bike, { gas: -1 }, 3, { ...ROAD, grip })
+    return bike.x
+  }
+  assert.ok(stop(1.35) > 10 && stop(0.82) > stop(1.35) + 2)
+})
+
+test('speed breaker landing forces are consistent across simulation rates', () => {
+  const road = { ...ROAD, bump: x => Math.abs(x - 4) < 0.75 ? 0.11 * Math.cos((x - 4) * Math.PI / 1.5) ** 2 : 0 }
+  const forces = [120, 144, 165, 240].map(hz => {
+    let peak = 0
+    const b = Object.assign(newBike(), { vx: 18 })
+    for (let i = 0; i < hz; i++) peak = Math.max(peak, rideBike(b, { gas: 0, steer: 0 }, road, 1 / hz))
+    return peak
+  })
+  assert.ok(Math.min(...forces) > 2 && Math.max(...forces) - Math.min(...forces) < 0.2, String(forces))
+})

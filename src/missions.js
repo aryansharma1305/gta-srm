@@ -2,9 +2,12 @@
 export const MISSIONS = [
   {
     id: 'attendance', title: '75% ATTENDANCE', start: 'Paari Hostel', hour: 8.6, reward: 500,
-    intro: 'You slept through the alarm. Attendance is 74.9%. Reach Tech Park before the bell.',
-    steps: [{ to: 'Tech Park', time: 100, text: 'Reach Tech Park before the bell' }],
-    win: 'Attendance: 75.0%. A legend is born.', lose: 'DEBARRED. The portal does not forgive.',
+    intro: '“Arjun, where are you? She’s already taking roll.”',
+    steps: [
+      { to: 'Tech Park', time: 100, park: true, radius: 10, text: 'Park by Tech Park and get off' },
+      { to: 'Tech Park entrance', time: 25, foot: true, radius: 2.6, text: 'Run to the doors under the blue canopy' },
+    ],
+    win: '“Present, ma’am.” Attendance 75.0%.', lose: 'DEBARRED. The portal does not forgive.',
   },
   {
     id: 'chai', title: 'CHAI RUN', start: 'Vendhar Square', hour: 17, reward: 800, fragile: 3,
@@ -66,13 +69,14 @@ export function createMissions() {
       if (state.active?.fragile && (state.step > 0 || state.active.loaded) && ++state.bumps >= state.active.fragile) return finish('lose')
     },
     // near(place) says whether the player stands at that place. seen: { knocked, stars } this frame. Returns an event or undefined.
-    update(dt, near, { knocked = 0, stars = 0 } = {}) {
+    update(dt, near, { knocked = 0, stars = 0, riding, down } = {}) {
       if (!state.active) return
       state.left -= dt
       if (state.left <= 0) return finish('lose')
-      const steps = state.active.steps, { to, knock, escape } = steps[state.step]
+      const steps = state.active.steps, { to, knock, escape, park, foot, radius = 7 } = steps[state.step]
       state.count += knocked
-      if (knock ? state.count < knock : escape ? stars > 0 : !near(to)) return
+      if ((park || foot) && (riding || down)) return
+      if (knock ? state.count < knock : escape ? stars > 0 : !near(to, radius)) return
       if (++state.step === steps.length) return finish('win')
       state.left = steps[state.step].time
       return { type: 'step', mission: state.active }

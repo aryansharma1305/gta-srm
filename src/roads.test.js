@@ -28,3 +28,12 @@ test('clearance is measured from the road edge', () => {
   assert.equal(clearance(50, 0), -3)
   assert.equal(clearance(50, 500), Infinity)
 })
+
+test('tyres follow the top road at crossings and descend over the shoulder', () => {
+  const road = roadIndex([{ line: [[0, 0], [100, 0]], width: 6, height: 0.22 },
+    { line: [[10, -10], [10, 10]], width: 4, height: 0.32 }])
+  assert.equal(road.heightAt(10, 0), 0.32)
+  assert.equal(road.heightAt(20, 1), 0.22)
+  assert.ok(road.heightAt(20, 3.2) < 0.22 && road.heightAt(20, 3.2) > 0)
+  assert.equal(road.heightAt(20, 4), 0)
+})

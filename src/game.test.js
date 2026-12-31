@@ -66,3 +66,15 @@ test('missions: counting cones, escaping and food on board from the start', () =
   m.bump(); m.bump(); m.bump()
   assert.equal(m.bump().type, 'lose')
 })
+
+test('attendance requires getting off at the drop-off and reaching the doors on foot', () => {
+  const m = createMissions()
+  m.begin(MISSIONS.find(x => x.id === 'attendance'))
+  const park = (name, range) => name === 'Tech Park' && range === 10
+  const door = (name, range) => name === 'Tech Park entrance' && range < 3
+  assert.equal(m.update(1, park, { riding: true }), undefined)
+  assert.equal(m.update(1, park, { down: true }), undefined)
+  assert.equal(m.update(1, park, { riding: false }).type, 'step')
+  assert.equal(m.update(1, door, { riding: true }), undefined)
+  assert.equal(m.update(1, door, { riding: false }).type, 'win')
+})

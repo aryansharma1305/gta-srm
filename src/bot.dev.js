@@ -17,6 +17,19 @@ export async function run(id, limit = 900) {
     const end = cone ? { x: cone.p.x, y: -cone.p.z } : goalStep.to ? world.spots[goalStep.to] : g.cash >= 200 ? g.spray : world.spots['Estancia Apartments'], to = `${end.x},${end.y}`
     if (p.down) { falls += !fallen; fallen = true; keys.clear(); g.step(dt, t); t += dt; continue }
     fallen = false
+    const distance = Math.hypot(end.x - p.x, end.y - p.y)
+    if (goalStep.foot || (goalStep.park && distance < goalStep.radius - 1 && Math.abs(p.speed) < 1.5)) {
+      keys.clear()
+      if (p.riding) p.mount()
+      if (goalStep.foot) {
+        p.yaw = Math.atan2(end.y - p.y, end.x - p.x)
+        keys.add('KeyW')
+        keys.add('ShiftLeft')
+      }
+      g.step(dt, t)
+      t += dt
+      continue
+    }
     if (!p.riding) { p.callScooter(); p.mount() }
     if (goalStep.escape && Math.hypot(end.x - p.x, end.y - p.y) < 4) g.act()
     const plan = () => { way = [...route(graph, nearest(graph, p.x, p.y, n => n.edges.length), nearest(graph, end.x, end.y, n => n.edges.length)), [end.x, end.y]] }
@@ -61,6 +74,7 @@ export async function run(id, limit = 900) {
       if (ahead > 0 && ahead < 9 + p.speed * 1.1 && Math.abs(side) < 1.4) { want = Math.min(want, Math.max(3, ahead * 0.5)); dodge = side > 0 ? -1 : 1 }
     }
     keys.clear()
+    if (goalStep.park) want = Math.min(want, Math.sqrt(10 * Math.max(0, distance - 5)))
     if (p.speed < want) keys.add('KeyW')
     else if (p.speed > want + 1) keys.add('KeyS')
     const s = e + dodge * 0.15

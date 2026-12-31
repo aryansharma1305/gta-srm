@@ -1,12 +1,13 @@
 import * as THREE from 'three'
-import { GUARD, createPerson, randomDye, studentLook, walk } from './people.js'
+import { GUARD, createPerson, randomDye, studentLook, walk, loiter } from './people.js'
+import { addPack } from './student.js'
 import { tumble } from './fall.js'
-import { turnTo } from './player.js'
+import { turnTo } from './locomotion.js'
 import { TRAFFIC, isPaint, vehicleLayers } from './vehicles.js'
 
 const COUNTS = { car: 16, auto: 11, bus: 4, bike: 18 }
 const MASS = { bike: 190, auto: 480, car: 1250, bus: 9500 }, SWAY = { bike: 0.05, auto: 0.02, car: 0.011, bus: 0.008 } // kg; radians of lean per m/s² of cornering
-const PEOPLE = 24, GUARDS = 6
+const PEOPLE = 32, GUARDS = 6
 const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
 
 export function createLife(scene, world, loose) {
@@ -84,8 +85,24 @@ export function createLife(scene, world, loose) {
     return { person, chases, speed: 1.1 + random() * 0.5, fall: null, ready: false, offset: e => side * (e.kind === 'path' ? 0.5 : e.width / 2 + gap) }
   }
   const strolls = e => !e.trunk
-  const students = Array.from({ length: PEOPLE }, () => pedestrian(studentLook(random)))
+  const students = Array.from({ length: PEOPLE }, (_, i) => {
+    const w = pedestrian(studentLook(random))
+    addPack(w.person, i % 5 - 1, i % 4 !== 0)
+    return w
+  })
   const guards = Array.from({ length: GUARDS }, () => pedestrian(GUARD, true))
+  const atCart = [
+    ['Male_Adult_12', 0.3, -1.08, -1.5, -1],
+    ['Female_Adult_14', -0.72, 1.37, 1.12, 1],
+    ['Male_Adult_01', 0.52, 1.26, 2.15, 2],
+  ].map(([look, x, z, heading, bag]) => {
+    const person = createPerson(look)
+    if (bag >= 0) addPack(person, bag)
+    person.position.set(x, 0, z)
+    person.rotation.y = heading
+    world.cart.add(person)
+    return person
+  })
   const gate = world.at['Arch Gate']
   // Two of the guards are on duty at the Arch Gate.
   const posts = [[-9, 5], [-9, -6]].map(([dx, dy]) => ({ x: gate.x + dx, y: -gate.z + dy }))
@@ -113,16 +130,24 @@ export function createLife(scene, world, loose) {
   const dummy = new THREE.Object3D()
   dummy.rotation.order = 'YZX'
   let clock = 0, roadsNear = [], walksNear = [], scan = 0
+  let honk = 0
   const life = {
+    horn() { honk = 1.4 },
     vehicles, students, guards, light: 'green',
     // Everything respawns around the player after fast travel.
     reset() {
       for (const thing of [...vehicles, ...students, ...guards]) thing.ready = false
       scan = 0
     },
-    update(dt, player, stars, night) {
+    update(dt, player, stars, night, hour) {
       const events = []
       clock += dt
+      honk = Math.max(0, honk - dt)
+      const open = night < 0.8 && far(player, world.spots['Paari Hostel']) < 65
+      for (const person of atCart) {
+        person.visible = open
+        if (open) loiter(person, 'idle', dt)
+      }
       const phase = clock % 34
       life.light = phase < 16 ? 'green' : phase < 19 ? 'amber' : 'red'
       signal.show(life.light)
@@ -131,13 +156,12 @@ export function createLife(scene, world, loose) {
         roadsNear = edgesNear(player, 50, 260, e => !e.wrong && e.kind !== 'path')
         walksNear = edgesNear(player, 14, 95, strolls)
       }
-      const fx = Math.cos(player.heading), fy = Math.sin(player.heading)
 
       for (const v of vehicles) {
         if (v.ready && (far(v, player) > 290 || v.stuck > 14 && far(v, player) > 55)) v.ready = false
         if (!v.ready) {
           const choices = v.spec.mainOnly ? roadsNear.filter(r => r.edge.kind === 'main') : roadsNear
-          if (!appear(v, choices, v.accept) || vehicles.some(o => o !== v && o.ready && far(o, v) < 9)) {
+          if (!appear(v, choices, v.accept) || far(v, player) < 35 || vehicles.some(o => o !== v && o.ready && far(o, v) < 9)) {
             v.ready = false
             continue
           }
@@ -182,7 +206,7 @@ export function createLife(scene, world, loose) {
         v.roll += v.rollV * dt
         v.nodV += (((v.speed - was) / Math.max(dt, 1e-3) * (v.type === 'bus' ? 0.002 : 0.0045) - v.nod) * 70 - v.nodV * 8) * dt
         v.nod += v.nodV * dt
-        dummy.position.set(v.x, 0.26, -v.y)
+        dummy.position.set(v.x, world.heightAt(v.x, v.y), -v.y)
         dummy.rotation.set(v.roll, v.angle, v.nod)
         dummy.updateMatrix()
         v.matrix.copy(dummy.matrix)
@@ -192,7 +216,7 @@ export function createLife(scene, world, loose) {
         const gx = px - ax * t, gy = py - ay * t, gap = Math.hypot(gx, gy), reach = (v.type === 'bike' ? 0.45 : v.type === 'bus' ? 1.3 : 0.9) + 0.45
         if (gap < reach && gap > 0.001) {
           const nx = gx / gap, ny = gy / gap
-          const pvx = player.riding ? player.motion.vx : player.speed * fx, pvy = player.riding ? player.motion.vy : player.speed * fy
+          const pvx = player.riding ? player.motion.vx : player.foot.vx, pvy = player.riding ? player.motion.vy : player.foot.vy
           const closing = (v.speed * ax + v.kx - pvx) * nx + (v.speed * ay + v.ky - pvy) * ny
           if (!player.down) {
             player.x += nx * (reach - gap)
@@ -242,21 +266,44 @@ export function createLife(scene, world, loose) {
           if (w.fall.done) w.fall = null
         }
       }
-      const active = night > 0.8 ? 12 : PEOPLE // quieter after dark
+      const rush = (hour >= 8 && hour < 9.5) || (hour >= 16 && hour < 17.5)
+      const active = night > 0.8 ? 12 : rush ? PEOPLE : 24
       students.forEach((w, i) => {
         if (i >= active) return void (w.person.visible = w.ready = false)
         if (w.ready && far(w, player) > 125) w.ready = false
         if (!w.ready && w.fall) w.fall = null
-        if (!w.ready && !appear(w, walksNear, strolls)) return void (w.person.visible = false)
+        // Friends leave class in pairs, side by side on the same section of pavement.
+        if (!w.ready) {
+          const friend = i % 4 === 1 && students[i - 1]
+          if (friend?.ready && !friend.fall && far(friend, player) > 12) {
+            const side = Math.sign(friend.offset(friend.edge))
+            Object.assign(w, { from: friend.from, edge: friend.edge, s: Math.max(0, friend.s - 0.38),
+              speed: friend.speed, offset: e => friend.offset(e) + side * 0.78 })
+            if (advance(w, 0, strolls)) Object.assign(w, w.aim, { ready: true })
+          } else if (!appear(w, walksNear, strolls) || far(w, player) < 10) {
+            return void (w.ready = w.person.visible = false)
+          }
+        }
         const gap = far(w, player)
+        const pace = rush && i % 6 === 2 ? 3.15 : w.speed
         if (!w.fall) {
-          if (!advance(w, w.speed * dt, strolls)) return void (w.ready = false)
+          if (!advance(w, pace * dt, strolls)) return void (w.ready = false)
           const ease = 1 - Math.exp(-dt * 4)
           w.x += (w.aim.x - w.x) * ease
           w.y += (w.aim.y - w.y) * ease
           w.angle = turnTo(w.angle, w.aim.angle, 1 - Math.exp(-dt * 6))
+          // A horn gives pedestrians time to step aside before the bike arrives.
+          const dx = w.x - player.x, dy = w.y - player.y
+          const ahead = dx * Math.cos(player.heading) + dy * Math.sin(player.heading)
+          const lateral = -dx * Math.sin(player.heading) + dy * Math.cos(player.heading)
+          if (honk && player.riding && ahead > 0 && ahead < 16 && Math.abs(lateral) < 2.4) {
+            const shift = (lateral < 0 ? -1 : 1) * dt * 3.4
+            w.x -= Math.sin(player.heading) * shift
+            w.y += Math.cos(player.heading) * shift
+            w.angle = turnTo(w.angle, Math.atan2(-dy, -dx), 1 - Math.exp(-dt * 5))
+          }
           // Hop out of the way of a scooter.
-          if (player.riding && gap < 5 && player.speed > 3) {
+          if (player.riding && gap > 0 && gap < 5 && player.speed > 3) {
             w.x += ((w.x - player.x) / gap) * dt * 3.4
             w.y += ((w.y - player.y) / gap) * dt * 3.4
           }
@@ -270,7 +317,7 @@ export function createLife(scene, world, loose) {
             player.push(vx * -0.28, vy * -0.28)
           }
         }
-        show(w, w.fall ? 0 : w.speed)
+        show(w, w.fall ? 0 : pace)
       })
 
       const chasing = Math.min(GUARDS, stars * 2)
