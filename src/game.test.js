@@ -1,0 +1,68 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createColliders } from './collide.js'
+import { buildGraph, nearest, route } from './graph.js'
+import { MISSIONS, createMissions } from './missions.js'
+
+test('walls push a circle back to its own side', () => {
+  const c = createColliders()
+  c.wall(0, 0, 100, 0)
+  const above = c.push(50, 0.2, 0.5), below = c.push(50, -0.2, 0.5)
+  assert.ok(above.hit && Math.abs(above.y - 0.5) < 1e-9)
+  assert.ok(below.hit && Math.abs(below.y + 0.5) < 1e-9)
+  assert.equal(c.push(50, 3, 0.5).hit, false)
+})
+
+test('posts block movement but not the camera, walls block both', () => {
+  const c = createColliders()
+  c.post(5, 0, 0.5)
+  assert.equal(c.sight(0, 0, 10, 0), 1)
+  assert.ok(c.push(5.6, 0, 0.4).hit)
+  c.wall(8, -5, 8, 5)
+  assert.equal(c.sight(0, 0, 10, 0), 0.8)
+})
+
+test('GPS takes the shortest connected way and copes with no way', () => {
+  const nodes = buildGraph([
+    { line: [[0, 0], [10, 0], [10, 10]], width: 6 },
+    { line: [[0, 0], [0, 50], [10, 10]], width: 6 },
+    { line: [[500, 500], [510, 500]], width: 6 },
+  ])
+  assert.deepEqual(route(nodes, nearest(nodes, 0, 0), nearest(nodes, 11, 11)), [[0, 0], [10, 0], [10, 10]])
+  assert.deepEqual(route(nodes, nearest(nodes, 0, 0), nearest(nodes, 505, 500)), [])
+})
+
+test('one-way roads mark the wrong direction', () => {
+  const nodes = buildGraph([{ line: [[0, 0], [10, 0]], width: 6, oneway: true }])
+  assert.deepEqual([nodes[0].edges[0].wrong, nodes[1].edges[0].wrong], [false, true])
+})
+
+test('missions: steps, win, timeout and spilled chai', () => {
+  const chai = MISSIONS.find(m => m.id === 'chai')
+  const m = createMissions()
+  m.begin(chai)
+  assert.equal(m.bump(), undefined) // no chai on board yet
+  assert.equal(m.update(1, () => false), undefined)
+  assert.equal(m.update(1, p => p === 'Coffee House').type, 'step')
+  assert.equal(m.update(1, p => p === 'Vendhar Square').type, 'win')
+  assert.ok(m.done.has('chai') && !m.active)
+  m.begin(chai)
+  assert.equal(m.update(999, () => true).type, 'lose')
+  m.begin(chai)
+  m.update(1, () => true)
+  m.bump(); m.bump()
+  assert.equal(m.bump().type, 'lose')
+})
+
+test('missions: counting cones, escaping and food on board from the start', () => {
+  const m = createMissions(), nowhere = () => false
+  m.begin(MISSIONS.find(x => x.id === 'cones'))
+  assert.equal(m.update(1, nowhere, { knocked: 19 }), undefined)
+  assert.equal(m.update(1, nowhere, { knocked: 1 }).type, 'win')
+  m.begin(MISSIONS.find(x => x.id === 'idcard'))
+  assert.equal(m.update(1, nowhere, { stars: 2 }), undefined)
+  assert.equal(m.update(1, nowhere, { stars: 0 }).type, 'step')
+  m.begin(MISSIONS.find(x => x.id === 'biryani'))
+  m.bump(); m.bump(); m.bump()
+  assert.equal(m.bump().type, 'lose')
+})
