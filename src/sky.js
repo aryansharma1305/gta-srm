@@ -40,6 +40,14 @@ function createRain() {
 export function createClimate(scene, renderer) {
   const sky = new Sky(), u = sky.material.uniforms
   sky.scale.setScalar(10000)
+  // The visible sky is far brighter than the street and would clip to white, so it is dimmed and its blue kept.
+  // The copy that lights the scene (no sun disc) stays as it is.
+  sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', `if (showSunDisc > 0.5) {
+        float bright = dot(texColor, vec3(0.2126, 0.7152, 0.0722));
+        texColor = max(mix(vec3(bright), texColor, 1.4), 0.0) / (1.0 + bright * 0.55);
+        texColor += mix(vec3(0.008, 0.01, 0.018), vec3(0.0015, 0.003, 0.009), smoothstep(0.0, 0.5, direction.y)); // city glow, only visible at night
+      }
+      gl_FragColor = vec4( texColor, 1.0 );`)
   scene.add(sky)
   const sun = new THREE.DirectionalLight('#ffffff', 5)
   sun.castShadow = true

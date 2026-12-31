@@ -397,7 +397,7 @@ function start(elements) {
     }
     const here = !missions.active && starts.find(s => near(s, 5))
     const stall = !player.riding && world.stalls.some(s => near(s, 4))
-    hud.prompt(...(here ? ['E', `Start mission: ${here.mission.title}`] : player.riding && near(spray, 5) ? ['E', `Respray scooty, ₹${RESPRAY}${stars ? ', lose your stars' : ''}`] : stall ? ['E', 'Buy chai, ₹10'] : !player.riding && near(player.bike, 3.2) ? ['F', 'Ride scooty'] : ['', '']))
+    hud.prompt(...(here ? ['E', `Start mission: ${here.mission.title}`] : player.riding && near(spray, 5) ? ['E', `Respray scooty, ₹${RESPRAY}${stars ? ', lose your stars' : ''}`] : stall ? ['E', 'Buy chai, ₹10'] : !player.riding && !player.down && near(player.bike, 3.2) ? ['F', 'Ride scooty'] : ['', '']))
     hud.drawMap(dt, player, guide, [
       ...world.stalls.map(s => ({ ...s, color: '#c98b3a' })),
       { ...spray, color: '#28d7ff', keep: stars > 0 },

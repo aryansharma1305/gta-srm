@@ -24,7 +24,7 @@ export const MISSIONS = [
   {
     id: 'cones', title: 'ROAD WORK REVENGE', start: 'Arch Gate', hour: 11, reward: 1000,
     intro: 'They dug up the road again. The night before exams. Every cone must pay.',
-    steps: [{ knock: 20, time: 200, text: 'Knock over 20 cones' }],
+    steps: [{ knock: 15, time: 200, text: 'Knock over 15 cones' }],
     win: 'Traffic flows. Nobody saw anything.', lose: 'The road work is extended by another semester.',
   },
   {

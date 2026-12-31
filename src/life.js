@@ -63,14 +63,14 @@ export function createLife(scene, world, loose) {
       mesh.userData = { slot, slots }
       mesh.castShadow = mesh.receiveShadow = true
       mesh.frustumCulled = false
-      if (isPaint(material)) for (let i = 0; i < count; i++) mesh.setColorAt(i, new THREE.Color(pick(spec.colors)))
+      if (isPaint(material)) mesh.setColorAt(0, new THREE.Color())
       scene.add(mesh)
       return mesh
     })
     return Array.from({ length: count }, (_, i) => {
       const lane = random()
       return {
-        type, spec, meshes, i, accept: drives(spec), speed: 0, ready: false, cruise: spec.speed * (0.8 + random() * 0.4),
+        type, spec, meshes, i, paint: new THREE.Color(pick(spec.colors)), matrix: new THREE.Matrix4(), accept: drives(spec), speed: 0, ready: false, cruise: spec.speed * (0.8 + random() * 0.4),
         offset: e => (e.oneway ? (lane - 0.5) * e.width * 0.55 : e.width * 0.24),
       }
     })
@@ -90,13 +90,28 @@ export function createLife(scene, world, loose) {
   // Two of the guards are on duty at the Arch Gate.
   const posts = [[-9, 5], [-9, -6]].map(([dx, dy]) => ({ x: gate.x + dx, y: -gate.z + dy }))
 
-  const placeCopy = (v, matrix) => v.meshes.forEach(m => {
-    const { slot, slots } = m.userData
-    if (v.i % slots === slot) m.setMatrixAt(Math.floor(v.i / slots), matrix)
-  })
+  // Copies only the vehicles that can be seen, or can throw a shadow into view, to the graphics card.
+  const layers = new Set(vehicles.flatMap(v => v.meshes))
+  const draw = player => {
+    for (const m of layers) m.count = 0
+    const lx = Math.cos(player.yaw), ly = Math.sin(player.yaw)
+    for (const v of vehicles) {
+      if (!v.ready || (v.x - player.x) * lx + (v.y - player.y) * ly < -20) continue
+      for (const m of v.meshes) {
+        if (v.i % m.userData.slots !== m.userData.slot) continue
+        m.setMatrixAt(m.count, v.matrix)
+        if (m.instanceColor) m.setColorAt(m.count, v.paint)
+        m.count++
+      }
+    }
+    for (const m of layers) {
+      m.instanceMatrix.needsUpdate = true
+      if (m.instanceColor) m.instanceColor.needsUpdate = true
+    }
+  }
+
   const dummy = new THREE.Object3D()
   dummy.rotation.order = 'YZX'
-  const hidden = new THREE.Matrix4().makeScale(0, 0, 0)
   let clock = 0, roadsNear = [], walksNear = [], scan = 0
   const life = {
     vehicles, students, guards, light: 'green',
@@ -124,7 +139,6 @@ export function createLife(scene, world, loose) {
           const choices = v.spec.mainOnly ? roadsNear.filter(r => r.edge.kind === 'main') : roadsNear
           if (!appear(v, choices, v.accept) || vehicles.some(o => o !== v && o.ready && far(o, v) < 9)) {
             v.ready = false
-            placeCopy(v, hidden)
             continue
           }
           v.speed = v.cruise * 0.6
@@ -171,7 +185,7 @@ export function createLife(scene, world, loose) {
         dummy.position.set(v.x, 0.26, -v.y)
         dummy.rotation.set(v.roll, v.angle, v.nod)
         dummy.updateMatrix()
-        placeCopy(v, dummy.matrix)
+        v.matrix.copy(dummy.matrix)
 
         // Bump the player off the vehicle's long axis.
         const half = Math.max(0, v.spec.length / 2 - 0.8), t = Math.max(-half, Math.min(half, px * ax + py * ay))
@@ -200,7 +214,7 @@ export function createLife(scene, world, loose) {
           }
         }
       }
-      for (const m of new Set(vehicles.flatMap(v => v.meshes))) m.instanceMatrix.needsUpdate = true
+      draw(player)
 
       const show = (w, speed) => {
         if (w.fall && !w.fall.fall.over) {

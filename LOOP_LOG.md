@@ -3,6 +3,24 @@
 Scores are the developer's own judgement from screenshots, out of 10. Frame times are the average of 20 frames,
 waiting for the graphics chip after each one, at 945 x 1170 pixels. They are not a live frame-rate reading.
 
+## Daylight round (1 January 2027)
+
+| Place | Before | After | What changed |
+| --- | --- | --- | --- |
+| Guduvanchery Signal, noon | 4 | 7 | The glow pass whitened everything by day; it now runs only at night. Sky keeps its blue |
+| Arch Gate, morning | 5 | 7 | Same |
+| Abode Valley, afternoon | 5 | 8 | Same |
+| Estancia Apartments, evening | 8 | 8 | Nothing |
+
+Traffic that is behind the camera is no longer drawn: Arch Gate fell from 3.1 to 2.3 million triangles, Abode Valley from 2.4 to 1.7.
+Frame times stayed at 29 to 35 ms by day in the hidden test browser, and 51 ms on a rainy night at Guduvanchery Signal. No speed-up is proven and 60 fps is not confirmed.
+
+Also: the mission prompt no longer covers the map, the place name no longer covers the rider on narrow windows, "Ride scooty" is not offered during a fall.
+A car crash was checked from close up: rider and scooty are thrown, the car is shoved aside.
+
+Road Work Revenge now asks for 15 cones instead of 20. The bot won 10 of 13 runs at 15. It lost both runs at 20 in this round.
+No ID Card was won starting from 100 rupees, without a respray. Every other mission was won in its one run.
+
 ## Physics round (1 January 2027)
 
 | Change | Checked by |

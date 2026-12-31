@@ -57,7 +57,7 @@ test('missions: steps, win, timeout and spilled chai', () => {
 test('missions: counting cones, escaping and food on board from the start', () => {
   const m = createMissions(), nowhere = () => false
   m.begin(MISSIONS.find(x => x.id === 'cones'))
-  assert.equal(m.update(1, nowhere, { knocked: 19 }), undefined)
+  assert.equal(m.update(1, nowhere, { knocked: 14 }), undefined)
   assert.equal(m.update(1, nowhere, { knocked: 1 }).type, 'win')
   m.begin(MISSIONS.find(x => x.id === 'idcard'))
   assert.equal(m.update(1, nowhere, { stars: 2 }), undefined)

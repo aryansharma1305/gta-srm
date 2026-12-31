@@ -85,8 +85,9 @@ export function createEffects(renderer, scene, camera) {
       shafts.uniforms.sun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5)
       shafts.uniforms.strength.value = Math.max(0, facing - 0.25) * climate.day * (1 - climate.rain) * 0.022
       // Daylight sky is far brighter than any lamp, so only night uses a low bloom threshold.
-      bloom.threshold = THREE.MathUtils.lerp(4, 0.85, climate.night)
-      bloom.strength = THREE.MathUtils.lerp(0.03, 0.3, climate.night)
+      bloom.threshold = THREE.MathUtils.lerp(6, 0.85, climate.night)
+      bloom.strength = climate.night * 0.3
+      bloom.enabled = climate.night > 0.01 // by day it only whitened trees and walls, at full cost
       grade.uniforms.time.value = (grade.uniforms.time.value + dt) % 10
       grade.uniforms.night.value = climate.night
       grade.uniforms.hurt.value = hurt
