@@ -4,6 +4,10 @@ A browser game set on a 3D version of the SRM Kattankulathur campus. Ride a scoo
 
 Unofficial fan parody. Not made by, linked to or approved by SRM Institute of Science and Technology or Rockstar Games.
 
+![Clock Tower Sprint on the Kattankulathur campus](docs/screenshots/clock-sprint.jpg)
+
+[More gameplay screenshots](docs/screenshots) · [Editable clock tower and scooty models](blender/models)
+
 ## Run it
 
 Needs [Node.js](https://nodejs.org) 22.12 or newer.
