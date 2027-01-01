@@ -1,11 +1,11 @@
 // Test driver, loaded by hand from the browser console: (await import('/src/bot.dev.js')).run('chai')
-import { nearest, route } from './graph.js'
+import { directions } from './graph.js'
 import { lessons } from './study.js'
 import { MISSIONS } from './missions.js'
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a))
 export async function run(id, limit = 900) {
-  const g = window.__game, { player: p, world, missions: m, keys, life } = g, graph = world.graph
+  const g = window.__game, { player: p, world, missions: m, keys, life } = g, graph = world.driving
   const mission = MISSIONS.find(x => x.id === id), dt = 1 / 30, log = []
   m.active = null
   m.done.delete(id)
@@ -40,7 +40,7 @@ export async function run(id, limit = 900) {
     }
     if (!p.riding) { p.callScooter(); p.mount() }
     if (goalStep.escape && Math.hypot(end.x - p.x, end.y - p.y) < 4) g.act()
-    const plan = () => { way = [...route(graph, nearest(graph, p.x, p.y, n => n.edges.length), nearest(graph, end.x, end.y, n => n.edges.length)), [end.x, end.y]] }
+    const plan = () => { way = [...directions(graph, p, end), [end.x, end.y]] }
     if (goal !== to) { goal = to; plan() }
     let best = [1e9, 0, 0]
     way.slice(1).forEach(([bx, by], i) => {

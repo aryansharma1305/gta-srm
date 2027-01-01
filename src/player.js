@@ -34,7 +34,7 @@ export function createPlayer(scene, camera, world, loose) {
   }
   // Left hand and foot first. Points are the wrist and ankle, just behind the grip and above the floor.
   const grips = [-0.32, 0.32].map(z => mark(scooter.steer, -0.2, 1.05, z)), feet = [-0.1, 0.1].map(z => mark(scooter.lean, 0.1, 0.46, z))
-  const seat = mark(scooter.lean, -0.42, 0, 0), ahead3 = new THREE.Vector3(), spots = [0, 1, 2, 3].map(() => new THREE.Vector3())
+  const seat = mark(scooter.lean, -0.34, 0, 0), ahead3 = new THREE.Vector3(), spots = [0, 1, 2, 3].map(() => new THREE.Vector3())
 
   // The scooter as a loose object, used whenever nobody rides it.
   const HALF = [0.8, 0.48, 0.27], crashed = loose.bodies.add({ x: 1e6, y: 1e6, half: HALF, mass: 105, kind: 'scooter' })
@@ -60,16 +60,17 @@ export function createPlayer(scene, camera, world, loose) {
     place(x, y, heading = 0) {
       p.down = null
       p.foot = newWalker()
+      if (p.riding) ({ x, y } = world.streets.fit(x, y, heading))
       Object.assign(p, { x, y, heading, drift: heading, yaw: heading, speed: 0, steer: 0, h: world.heightAt(x, y) })
       Object.assign(b, newBike(), { x, y, heading })
       if (p.riding) Object.assign(p.bike, { x, y, heading })
     },
     // Puts the scooter next to the player.
-    callScooter() {
+    callScooter(heading = p.heading) {
       const side = p.heading - Math.PI / 2
-      const spot = world.colliders.push(p.x + Math.cos(side) * 1.52 + Math.cos(p.heading) * 0.7,
-        p.y + Math.sin(side) * 1.52 + Math.sin(p.heading) * 0.7, 0.6)
-      park(spot.x, spot.y, p.heading)
+      const spot = world.streets.fit(p.x + Math.cos(side) * 1.52 + Math.cos(p.heading) * 0.7,
+        p.y + Math.sin(side) * 1.52 + Math.sin(p.heading) * 0.7, heading)
+      park(spot.x, spot.y, heading)
     },
     get canPark() { return Math.hypot(b.vx, b.vy) <= 1.6 && !b.air },
     mount() {
@@ -83,13 +84,14 @@ export function createPlayer(scene, camera, world, loose) {
         person.scale.setScalar(1)
         scene.add(person)
       } else if (Math.hypot(p.bike.x - p.x, p.bike.y - p.y) < 3.2) {
-        const { x, y, heading } = p.bike
-        Object.assign(p, { x, y, heading, drift: heading, speed: 0, riding: true })
+        const { heading } = p.bike
+        const { x, y } = world.streets.fit(p.bike.x, p.bike.y, heading)
+        Object.assign(p, { x, y, heading, yaw: heading, drift: heading, speed: 0, riding: true })
         Object.assign(b, newBike(), { x, y, heading })
         crashed.p.set(1e6, 0, 1e6)
         crashed.awake = false
         seat.add(person)
-        person.position.set(0, 0.42, 0) // lifts chair height to saddle height
+        person.position.set(0, 0.36, 0)
         person.rotation.set(0, 0, 0)
         person.scale.setScalar(1 / 0.88)
       }
@@ -149,15 +151,25 @@ export function createPlayer(scene, camera, world, loose) {
           top: TOP_SPEED * (p.boost ? 1.15 : 1), bump: world.bumpAt,
         }
         for (let i = 0; i < steps; i++) {
+          const oldX = b.x, oldY = b.y
           p.landed = Math.max(p.landed, rideBike(b, { gas: ahead, steer: side, handbrake }, road, dt / steps))
-          const hit = world.colliders.push(b.x, b.y, 0.55)
+          const hit = world.streets.fit(b.x, b.y, b.heading, oldX, oldY)
           if (!hit.hit) continue
           b.x = hit.x
           b.y = hit.y
-          const vx = b.vx, vy = b.vy, into = bounce(b, hit.nx, hit.ny)
+          const vx = b.vx, vy = b.vy
+          const into = hit.kerb ? bounce(b, hit.nx, hit.ny, 0.035, 0.12) : bounce(b, hit.nx, hit.ny)
+          if (hit.kerb) {
+            // Glancing contact guides the nose parallel to the kerb. A head-on
+            // hit still stops the bike and can throw the rider.
+            const across = -Math.sin(b.heading) * hit.nx + Math.cos(b.heading) * hit.ny
+            const toward = Math.cos(b.heading) * hit.nx + Math.sin(b.heading) * hit.ny
+            b.heading -= across * toward * Math.min(0.35, 12 * dt / steps)
+            b.leanV *= 0.82
+          }
           b.speed = b.vx * Math.cos(b.heading) + b.vy * Math.sin(b.heading)
           impact = Math.max(impact, into)
-          if (into > 2) b.yaw += (Math.random() - 0.5) * into * 0.25
+          if (!hit.kerb && into > 2) b.yaw += (Math.random() - 0.5) * into * 0.25
           if (into > THROWN) {
             p.fall(vx * 0.55 + b.vx * 0.3, vy * 0.55 + b.vy * 0.3)
             break
@@ -194,7 +206,8 @@ export function createPlayer(scene, camera, world, loose) {
         Object.assign(p.bike, { x: p.x, y: p.y, heading: p.heading })
         scooter.position.set(p.x, p.h + b.z + b.sag, -p.y)
         scooter.rotation.set(0, p.heading, b.pitch)
-        scooter.steer.rotation.y = p.steer * 0.42 / (1 + Math.abs(p.speed) * 0.12)
+        const fork = Math.abs(p.speed) < 2 ? p.steer * 0.5 : Math.atan(1.26 * b.yaw / p.speed)
+        scooter.steer.rotation.y = clamp(fork, -0.51, 0.51)
         scooter.lean.rotation.x = -b.lean
         for (const [i, wheel] of scooter.wheels.entries()) {
           // Compensate suspension travel so the tyres stay planted under braking.
@@ -206,7 +219,7 @@ export function createPlayer(scene, camera, world, loose) {
         scooter.updateMatrixWorld(true)
         ahead3.set(Math.cos(p.heading), 0, -Math.sin(p.heading))
         const world3 = [...grips, ...feet].map((o, i) => o.getWorldPosition(spots[i]))
-        ride(person, dt, world3.slice(0, 2), world3.slice(2), ahead3, b.pitch)
+        ride(person, dt, world3.slice(0, 2), world3.slice(2), ahead3, b.pitch, b.lean)
       } else {
         nose.set(1, 0, 0).applyQuaternion(crashed.q)
         Object.assign(p.bike, { x: crashed.p.x, y: -crashed.p.z, heading: Math.atan2(-nose.z, nose.x) })

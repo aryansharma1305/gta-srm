@@ -7,6 +7,8 @@ const SURFACES = ['asphalt_02', 'worn_asphalt', 'plastered_wall_04', 'worn_plast
 const PROPS = ['shrub_02', 'fern_02', 'concrete_road_barrier_02', 'covered_car', 'metal_trash_can', 'trashbag']
 const images = new Map(), props = new Map()
 
+export let clockModel
+
 export async function loadAssets() {
   const image = async (key, url) => {
     const img = new Image()
@@ -16,6 +18,10 @@ export async function loadAssets() {
   }
   const gltf = new GLTFLoader()
   await Promise.all([
+    gltf.loadAsync('/clock.glb').then(({ scene }) => {
+      clockModel = scene
+      scene.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true })
+    }),
     ...SURFACES.flatMap(name => ['Diffuse', 'nor_gl', 'arm'].map(kind => image(`${name}_${kind}`, `/surfaces/${name}_${kind}.jpg`))),
     image('leaves', '/props/shrub_02/textures/shrub_02_diff_1k.jpg'),
     ...PROPS.map(async name => props.set(name, (await gltf.loadAsync(`/props/${name}/${name}.gltf`)).scene)),

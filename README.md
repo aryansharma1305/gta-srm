@@ -56,3 +56,25 @@ These are original game scenes. The Java stalls, clock tower, shrine, statue, au
 - `src/campusModels.js` builds the campus stops. `src/autoRide.js` builds the driving path from road geometry.
 - `src/missions.js` tracks objectives, time and results. Change questions in `src/study.js`, food and fares in `src/campusUI.js`, and room geometry in `src/classroom.js`.
 - In a development browser session, run `(await import('/src/bot.dev.js')).run('commute')` or use the mission ID `practical` to exercise the routes. The test driver uses the current save, so use a fresh browser profile for testing.
+
+## Riding the campus loop
+
+Open **Campus & weather → Clock Tower**, press **E** and accelerate with **W** to start **Clock Tower Sprint**. Follow the pink line clockwise around the island, take the hostel road towards Chola, then turn north. Head east towards Tech Park and turn south to finish at the clock. Cross each checkpoint on the scooty. The timer beside the objective is the time remaining to that checkpoint. The lap time keeps running across all four. Your fastest finish is saved in this browser.
+
+The scooty stays on the vehicle network. Both wheels and the body meet kerbs, including in reverse. A shallow approach slides along the kerb. A fast head-on impact can throw you off. Use **F** when stopped to explore on foot. Use **G** to park your scooty on the nearest road. The teal dot shows where it landed. On the divided Paari and Java roads, riding directions take the one-way loop. The distance below the map follows the route when riding.
+
+## Rebuilding assets
+
+The game loads the checked-in meshes and street data directly. These steps are only needed when editing the geometry.
+
+- Run `python scripts/streets.py` with Python 3.12 and Shapely 2.1.2 after updating the map. This derives road polygons, traffic islands, joined pavements and walking loops from the same campus extract. Keep the width and path rules in sync with `src/world.js`. Run `npm test` to check both axles, the Lab Viva route and student behaviour.
+- Use Blender 5.3 to regenerate the editable models and GLBs. The clock hands in `src/campusModels.js` follow the game time. The rider's wrists and feet target the scooter in `src/player.js`.
+
+```sh
+mkdir -p build/models
+blender -b --factory-startup -P blender/clock.py -- "$PWD/build/models"
+cp build/models/clock.glb public/clock.glb
+blender -b --factory-startup -P blender/vehicles.py -- "$PWD/public/vehicles" "$PWD/build/models" --only scooter --quick --blend
+```
+
+The road lines, campus perimeter and many building footprints are mapped. The widths, continuous footpaths, road closures at the edge of the playable area, curb paint, signs and parked vehicles are authored for play. The clock's placement on the eastern island and the temple compound need on-site confirmation. The game is unsuitable for real-world navigation.

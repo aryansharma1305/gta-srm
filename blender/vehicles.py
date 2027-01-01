@@ -341,7 +341,7 @@ def scooter():
              oval((.045, .10, .05), (-1.095, 0, .685), 'tail'), tube([(-1.10, -.10, .66), (-1.125, 0, .635), (-1.10, .10, .66)], .008, 'metal')]
     lean += both(lambda s: oval((.03, .03, .026), (-1.03, s * .145, .665), 'orange'))
     lean += [box((.40, .15, .15), (-.52, .07, .27), 'dark metal', .05), lathe([(0, .13), (.085, .13), (.10, .15), (.09, .17), (0, .175)], (-.36, 0, .275), 'dark metal', 20), tube([(-.3, -.1, .30), (-.42, -.17, .22), (-.6, -.19, .235)], .017, 'metal'), tube([(-.58, -.19, .235), (-1.0, -.2, .315)], .043, 'metal', 12, False), box((.22, .012, .05), (-.78, -.24, .28), 'dark metal', .006, (0, .19, 0))]
-    lean += [tube([(-.72, .12, .255), (-.80, .13, .56)], .022, 'metal', smooth=False), tube([(-.12, 0, .22), (-.2, -.16, .06)], .012, 'dark metal', smooth=False)]
+    lean += [tube([(-.72, .12, .255), (-.80, .13, .56)], .022, 'metal', smooth=False)]
     fender = [(-.72 + math.cos(a) * .31, y, .255 + math.sin(a) * .31) for a in [2.2 + i * .13 for i in range(9)] for y in (-.055, .055)]
     lean += [apply(mesh(fender, [(i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) for i in range(8)], 'trim'), 'SOLIDIFY', thickness=.01)] + plate((-1.055, 0, .47), math.pi + 0, 'plate white', 'TN 19 0750', (.2, .1)) + [tube([(-1.0, 0, .6), (-1.045, 0, .5)], .012, 'trim', smooth=False)]
     # Leg shield curves round the knees and carries the steering column.
@@ -361,6 +361,24 @@ def scooter():
                     for a, w, r1 in [(-.15, .05, .30), (.1, .07, .315), (.6, .082, .325), (1.2, .088, .33), (1.8, .088, .33), (2.4, .075, .32), (2.75, .055, .31)]], 'paint')]
     steer += [tube([(1.03, 0, .33), (.98, 0, .47), (.88, 0, .57)], .007, 'metal')]
     front, back = wheel(.255, .1, (0, 0, 0), 'metal', 5, .62), wheel(.255, .11, (0, 0, 0), 'metal', 5, .62)
+    # Hinged stand folded against the frame while riding. Twin fork sliders,
+    # grab handle, passenger pegs and a deeper rear mudguard for the commuter.
+    lean += [tube([(-.13, -.15, .26), (-.38, -.155, .23), (-.43, -.18, .24)], .015, 'dark metal'),
+             box((.075, .19, .34), (-1.005, 0, .405), 'rubber', .03, (0, -.13, 0)),
+             box((.056, .285, .115), (-1.078, 0, .681), 'trim', .035),
+             box((.04, .24, .07), (-1.114, 0, .69), 'tail', .023)]
+    lean += both(lambda s: tube([(-.09, s*.16, .34), (-.27, s*.207, .39), (-.52, s*.235, .46)], .015, 'trim'))
+    lean += both(lambda s: tube([(-.3,s*.18,.4),(-.32,s*.245,.40)],.026,'rubber'))
+    lean += both(lambda s: tube([(-.22,s*.198,.62),(-.51,s*.236,.69),(-.83,s*.20,.72)], .009,'cream'))
+    lean += both(lambda s: tube([(-.73,s*.155,.905),(-.86,s*.155,.966),(-1.055,s*.08,.963)],.014,'dark metal'))
+    steer += both(lambda s: tube([(.522,s*.079,.61),(.72,s*.079,.255)],.021,'metal'))
+    steer += both(lambda s: tube([(.615,s*.079,.447),(.72,s*.079,.255)],.03,'dark metal'))
+    steer += both(lambda s: oval((.023,.033,.034),(.24,s*.39,1.02),'trim'))
+    for parts, width in [(front, .054), (back, .059)]:
+        parts.append(lathe([(.088,-width),(.112,-width),(.112,-width+.009),(.088,-width+.009)],(0,0,0),'metal',32))
+        for i in range(10):
+            angle = i * math.tau / 10
+            parts.append(oval((.006,.007,.006),(.099*math.cos(angle),-width,.099*math.sin(angle)),'trim'))
     return {'lean': lean, 'steer': steer, 'wheelF': front, 'wheelR': back}
 
 
@@ -407,4 +425,6 @@ for name, make, size in (('scooter', scooter, 2.1), ('bike', bike, 1.9), ('auto'
         if name != 'scooter': apply(o, 'DECIMATE', ratio=.55)
         print('TRIANGLES', name, o.name, sum(len(p.vertices) - 2 for p in o.data.polygons))
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{name}.glb', export_yup=True, export_texcoords=False, export_animations=False, export_apply=False)
+    if '--blend' in sys.argv:
+        bpy.ops.wm.save_as_mainfile(filepath=f'{PREVIEW}/{name}.blend')
     preview(name, size)

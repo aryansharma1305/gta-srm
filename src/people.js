@@ -133,13 +133,24 @@ export function reach(person, limb, target, bend) {
 }
 
 // Sits on a scooter: grips and feet are world positions.
-export function ride(person, dt, grips, feet, forward, pitch = 0) {
-  loiter(person, 'sit', dt)
+export function ride(person, dt, grips, feet, forward, pitch = 0, bank) {
+  // Switch to the seated clip before fitting the limbs. Blending a standing
+  // pelvis into the saddle used to leave visible daylight under the rider.
+  const mounted = bank !== undefined
+  pose(person, 'sit', mounted ? 9 : dt)
+  person.userData.mixer.update(dt)
   person.updateMatrixWorld(true)
   const { bones } = person.userData
+  if (mounted) {
+    const seat = person.parent
+    const pelvis = seat.worldToLocal(bones.Pelvis.getWorldPosition(new THREE.Vector3()))
+    person.position.add(new THREE.Vector3(0, 1.023, 0).sub(pelvis))
+    person.updateMatrixWorld(true)
+  }
   // Lean the upper body forward a little, around the rider's own side axis.
   const axis = new THREE.Vector3(0, 1, 0).cross(forward).normalize()
-  bones.Spine.getWorldQuaternion(own).premultiply(spin.setFromAxisAngle(axis, 0.12 - pitch * 1.3))
+  bones.Spine.getWorldQuaternion(own).premultiply(spin.setFromAxisAngle(axis, (mounted ? 0.33 : 0.12) - pitch * 1.3))
+  if (mounted) own.premultiply(spin.setFromAxisAngle(forward, bank * 0.32))
   bones.Spine.quaternion.copy(bones.Spine.parent.getWorldQuaternion(parent).invert().multiply(own))
   bones.Spine.updateMatrixWorld(true)
   const down = new THREE.Vector3(0, -1, 0)

@@ -25,7 +25,13 @@ const SHOWN = 48, RANGE = 85
 // Everything on the street that can be knocked over.
 export function createLoose(scene, world) {
   const ground = (x, y) => world.heightAt(x, y)
-  const bodies = createBodies({ push: world.colliders.push, ground }), layers = {}
+  const push = (x, y, r, kind) => {
+    const wall = world.colliders.push(x, y, r)
+    if (kind !== 'scooter') return wall
+    const edge = world.streets.constrain(wall.x, wall.y, 0.53)
+    return edge.hit ? edge : wall
+  }
+  const bodies = createBodies({ push, ground }), layers = {}
   for (const [kind, spec] of Object.entries(KINDS)) {
     let parts = spec.parts?.()
     if (spec.scan) {

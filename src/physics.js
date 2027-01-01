@@ -33,7 +33,10 @@ export function rideBike(b, { gas, steer, handbrake }, { grip, drag, top, bump }
       if (u > top) push = resist(1.5)
     } else push = resist(0.72 + u * u * 0.005)
     // Steering lock at walking pace, limited by tyre grip at speed.
-    const turn = b.steer * Math.sign(u) * Math.min(Math.abs(u) * 0.47, (hold * 0.91) / Math.max(Math.abs(u), 1)) * (handbrake ? 1.8 : 1)
+    const speed = Math.abs(u)
+    const curvature = Math.tan(0.56 * b.steer) / 1.26
+    const maxYaw = Math.min(1.58, hold * 0.79 / Math.max(speed, 1))
+    const turn = clamp(u * curvature, -maxYaw * Math.abs(b.steer), maxYaw * Math.abs(b.steer)) * (handbrake ? 2.15 : 1)
     b.yaw += (turn - b.yaw) * (1 - Math.exp(-dt * 10))
   }
   b.heading += b.yaw * dt
@@ -83,7 +86,11 @@ export function rideBike(b, { gas, steer, handbrake }, { grip, drag, top, bump }
     if (!b.bump) b.launch = 0
     b.sagV -= landing * 0.55 + Math.max(0, rise) * dt * 6
   }
-  ;[b.lean, b.leanV] = spring(b.lean, b.leanV, clamp(Math.atan((b.yaw * u) / G) * 0.72, -0.75, 0.75), 95, 15, dt)
+  // A handbrake slide rotates the chassis without generating equal tyre force.
+  // Bank only under supported lateral load and stand up as the bike stops.
+  const load = clamp(b.yaw * u, -hold, hold) * Math.min(1, Math.abs(u) / 5)
+  const roll = flying ? b.lean : 0.355 * Math.tanh(load / 7.6) / (1 + b.slip * 0.16)
+  ;[b.lean, b.leanV] = spring(b.lean, b.leanV, roll, 142, 22, dt)
   ;[b.pitch, b.pitchV] = spring(b.pitch, b.pitchV, flying ? -0.025 : push * 0.007 + (b.front - b.rear) / 1.26, 130, 13, dt)
   ;[b.sag, b.sagV] = spring(b.sag, b.sagV, 0, 210, 12, dt)
   b.sag = clamp(b.sag, -0.13, 0.08)
@@ -137,7 +144,7 @@ export function createBodies({ push, ground }) {
     b.p.y += deep
     b.v.multiplyScalar(1 - 0.15 * dt)
     b.w.multiplyScalar(1 - (deep ? 2.2 : 0.2) * dt)
-    const clear = push(b.p.x, -b.p.z, b.r)
+    const clear = push(b.p.x, -b.p.z, b.r, b.kind)
     if (clear.hit) {
       b.p.x = clear.x
       b.p.z = -clear.y

@@ -1,3 +1,5 @@
+import { streetSpace } from './streetSpace.js'
+import { addPaving, PAVING } from './paving.js'
 import { buildStops } from './campusModels.js'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -46,7 +48,7 @@ function addLabel(scene, text, x, y, z) {
   return label
 }
 
-export function buildWorld(scene, elements) {
+export function buildWorld(scene, elements, streetData) {
   const labels = [], colliders = createColliders()
   // Turns a box in an object's own space into a solid outline.
   const solid = (object, x1, z1, x2, z2, tall = true) => {
@@ -212,10 +214,9 @@ export function buildWorld(scene, elements) {
     oneway: tags.oneway === 'yes', trunk: tags.highway === 'trunk', service: tags.name === 'NH service road',
     kind: isFootpath({ tags }) ? 'path' : ['trunk', 'secondary', 'tertiary'].includes(tags.highway) ? 'main' : 'minor',
   }))
-  const inCampus = ({ x, y }) => {
-    const [west, south] = toMetres({ lat: bounds.minlat, lon: bounds.minlon })
-    return x > west + 180 && x < -west && y > south && y < -south
-  }
+  const campus = elements.find(e => e.id === CAMPUS_BOUNDARY).geometry
+  const inCampus = ({ x, y }) => contains(campus, { lon: lon0 + x / perLon, lat: lat0 + y / 111320 })
+  const streets = streetSpace(streetData, colliders)
   // Tiny height steps stop overlapping roads from flickering at junctions.
   const strip = (list, base) => list.flatMap((road, index) => {
     const { line, width } = road
@@ -283,6 +284,7 @@ export function buildWorld(scene, elements) {
   // Trees, kerbs and hedges keep off roads, buildings and these open areas: [x, y, half width, half depth].
   const open = [
     [at['Arch Gate'], 32, 34], [at['Vendhar Square'], 26, 75], [at['Tech Park'], 60, 32],
+    [at['Clock Tower'], 9, 9], [{ x: -150, z: 54 }, 8, 8],
     [at['Java Green'], 26, 35], [at['Chola statue'], 11, 11], [at['Abode Valley'], 30, 40],
     [cafe.position, 20, 20], [junction, 25, 25],
   ].map(([p, w, d]) => [p.x - w, -p.z - d, p.x + w, -p.z + d])
@@ -324,8 +326,8 @@ export function buildWorld(scene, elements) {
 
   // Yellow college buses parked on the service road, as in Street View.
   const [busX, busY] = toMetres({ lat: 12.8225597, lon: 80.0388562 })
-  const busLane = roads.filter(road => road.service).flatMap(road => along(road.line, 13, -(road.width / 2 + 1.6)))
-    .filter(p => Math.hypot(p.x - busX, p.y - busY) < 90 && clearance(p.x, p.y) > 0.2 && !inBuilding(p, 2)).slice(0, 4)
+  const busLane = roads.filter(road => road.service).flatMap(road => along(road.line, 13, -(road.width / 2 + 4.05)))
+    .filter(p => Math.hypot(p.x - busX, p.y - busY) < 90 && clearance(p.x, p.y) > 3.8 && !inBuilding(p, 2)).slice(0, 4)
   for (const p of busLane) {
     const bus = parked('bus', '#f0b51c', 'SRM   •   CAMPUS SHUTTLE')
     bus.position.set(p.x, 0.1, -p.y)
@@ -335,16 +337,25 @@ export function buildWorld(scene, elements) {
     open.push([p.x - 7, p.y - 7, p.x + 7, p.y + 7])
   }
   const graph = buildGraph(roads)
+  const driving = buildGraph(streetRoads.concat(roads.filter(r => r.trunk)))
   // Every named place gets a reachable point on a walkable road.
   const placeSpots = Object.fromEntries(PLACES.map(({ name }) => {
     const aim = name === 'Tech Park' ? { x: entrance.x - 12, y: entrance.y - 5 } : { x: at[name].x, y: -at[name].z }
     const n = graph[nearest(graph, aim.x, aim.y, n => n.edges.some(e => !e.trunk && e.kind !== 'path') && (name === 'Tech Park' ? !colliders.push(n.x, n.y, 1).hit : !inBuilding(n, 1.5)))]
     return [name, { x: n.x, y: n.y }]
   }))
+  // Place lap markers at existing road nodes. Leave about 60 m
+  // before each turn so the next marker is visible in time to brake.
+  for (const [name, x, y] of [['North road', -166, 26], ['Tech Park road', -11, 88]]) {
+    const n = driving[nearest(driving, x, y)]
+    placeSpots[name] = { x: n.x, y: n.y }
+  }
   placeSpots['Tech Park entrance'] = entrance
-  const updateStops = buildStops(scene, solid, placeSpots)
+  const updateStops = buildStops(scene, solid, placeSpots, PAVING)
   const cart = addJuiceCart(scene, placeSpots['Paari Hostel'], colliders)
-  const canPlant = p => clearance(p.x, p.y) > 1.2 && !isOpen(p) && !wet(p) &&
+  // The parked scooter and hand cart sit outside the walking line.
+  cart.position.y = 0.04
+  const canPlant = p => clearance(p.x, p.y) > 2.9 && !isOpen(p) && !wet(p) &&
     !boxes.some(([x1, y1, x2, y2]) => p.x > x1 - 2.5 && p.x < x2 + 2.5 && p.y > y1 - 2.5 && p.y < y2 + 2.5)
   const vary = p => ({
     ...p, x: p.x + random() * 2 - 1, y: p.y + random() * 2 - 1, angle: random() * 6.3, scale: 0.8 + random() * 0.55,
@@ -367,23 +378,7 @@ export function buildWorld(scene, elements) {
   const planted = plant(spots.filter((p, i) => !isPalm(p, i)), spots.filter(isPalm))
   scene.add(...planted)
 
-  // Black and white kerbs, with a hedge behind one side, as on the campus avenues.
-  const kerbs = [], hedges = []
-  for (const road of roads.filter(r => r.kind === 'minor' && campusRoad(r))) {
-    for (const side of [-1, 1]) {
-      along(road.line, 1, side * (road.width / 2 + 0.15)).forEach((p, i) => {
-        if (!inCampus(p) || isOpen(p) || clearance(p.x, p.y) < 0.1) return
-        kerbs.push({ ...p, color: new THREE.Color(i % 2 ? '#f2f0ea' : '#1f1f20') })
-        if (side < 0 && i % 2 === 0) hedges.push(p)
-      })
-    }
-  }
-  const stone = weathered(new THREE.MeshStandardMaterial({ roughness: 0.9 }))
-  scene.add(scatter(new THREE.BoxGeometry(1, 0.42, 0.3).translate(0, 0.21, 0), stone, kerbs))
-  const hedgeSpots = hedges.map(p => ({ ...p, x: p.x + Math.sin(p.angle), y: p.y - Math.cos(p.angle) }))
-    .filter(p => clearance(p.x, p.y) > 0.6 && !boxes.some(([x1, y1, x2, y2]) => p.x > x1 && p.x < x2 && p.y > y1 && p.y < y2))
-  scene.add(scatter(new THREE.BoxGeometry(2.05, 0.9, 0.9).translate(0, 0.45, 0),
-    new THREE.MeshStandardMaterial({ ...surface('leafy_grass', [1.6, 0.8]), color: '#c3d493' }), hedgeSpots))
+  addPaving(scene, streets, colliders, at)
 
   for (const t of spots) colliders.post(t.x, t.y, 0.3)
 
@@ -397,10 +392,10 @@ export function buildWorld(scene, elements) {
     }
   }
   const beside = (p, d) => ({ ...p, x: p.x + Math.cos(p.angle) * d, y: p.y + Math.sin(p.angle) * d, color: undefined })
-  const under = spots.filter((_, i) => i % 5 === 0).map(p => ({ ...beside(p, 1.3), scale: 0.7 + random() * 0.6 })).filter(p => clearance(p.x, p.y) > 0.7)
+  const under = spots.filter((_, i) => i % 5 === 0).map(p => ({ ...beside(p, 1.3), scale: 0.7 + random() * 0.6 })).filter(p => clearance(p.x, p.y) > 2.9)
   props('fern_02', under.filter((_, i) => i % 2), n => n.endsWith('_c'))
   props('shrub_02', under.filter((_, i) => i % 6 === 0), n => n.endsWith('_d'))
-  const kerbside = streetRoads.flatMap(road => along(road.line, 46, road.width / 2 + 1.3))
+  const kerbside = streetRoads.flatMap(road => along(road.line, 46, road.width / 2 + 2.98))
     .filter(p => clearance(p.x, p.y) > 0.9 && !inBuilding(p, 0.6) && !isOpen(p) && !wet(p))
   // Things that can be knocked over; loose.js draws and moves them.
   const loose = kerbside.flatMap((p, i) => {
@@ -414,14 +409,14 @@ export function buildWorld(scene, elements) {
     const spot = group.localToWorld(new THREE.Vector3(x, 0, z))
     if (clearance(spot.x, -spot.z) > 0.4) loose.push({ x: spot.x, y: -spot.z, angle: turn + group.rotation.y, kind: 'chair' })
   }
-  const cars = streetRoads.filter(r => r.kind === 'minor').flatMap(road => along(road.line, 120, road.width / 2 + 1.9))
-    .filter(p => clearance(p.x, p.y) > 1.4 && !inBuilding(p, 1.6) && !isOpen(p) && !wet(p)).filter((_, i) => i % 11 === 0)
+  const cars = streetRoads.filter(r => r.kind === 'minor').flatMap(road => along(road.line, 120, road.width / 2 + 4.45))
+    .filter(p => clearance(p.x, p.y) > 3.9 && !inBuilding(p, 1.6) && !isOpen(p) && !wet(p)).filter((_, i) => i % 11 === 0)
     .map(p => ({ ...p, angle: p.angle + Math.PI / 2 }))
   props('covered_car', cars)
   for (const p of cars) colliders.post(p.x, p.y, 1.3)
   // Campus boundary: low wall with iron railing, open wherever a road passes.
   const boundary = elements.find(e => e.id === CAMPUS_BOUNDARY).geometry.map(toMetres)
-  const fence = along(boundary, 3, 0).filter(p => clearance(p.x, p.y) > 1.6 && !inBuilding(p, 0) && !isOpen(p) && !wet(p))
+  const fence = along(boundary, 3, 0).filter(p => clearance(p.x, p.y) > 2.85 && !inBuilding(p, 0) && !wet(p))
   scene.add(scatter(new THREE.BoxGeometry(3.02, 0.9, 0.3).translate(0, 0.45, 0),
     weathered(new THREE.MeshStandardMaterial({ color: '#c9bba9', roughness: 1 })), fence))
   scene.add(scatter(new THREE.PlaneGeometry(3.02, 1.5).translate(0, 1.6, 0),
@@ -453,7 +448,7 @@ export function buildWorld(scene, elements) {
   const wires = [], poles = []
   for (const road of roads.filter(road => road.service)) {
     let last
-    for (const p of along(road.line, 34, road.width / 2 + 1.6)) {
+    for (const p of along(road.line, 34, road.width / 2 + 4.05)) {
       if (clearance(p.x, p.y) < 0.5 || inBuilding(p, 0.3) || isOpen(p)) { last = undefined; continue }
       poles.push(p)
       if (last) for (const offset of [-0.8, 0, 0.8]) {
@@ -551,8 +546,8 @@ export function buildWorld(scene, elements) {
   const [west, south] = toMetres({ lat: bounds.minlat, lon: bounds.minlon })
 
   return {
-    labels, loose, breakers, bumpAt, cart, plantable: (x, y) => clearance(x, y) > 0.25 && !inBuilding({ x, y }, 0.3) && !isOpen({ x, y }) && !wet({ x, y }),
-    colliders, closeUps, foliage: planted.slice(0, 2).flatMap(group => group.children), graph, clearance, inCampus, roads, stalls, lamps, at, signMaterial, roadMaterials,
+    labels, loose, breakers, bumpAt, cart, plantable: (x, y) => clearance(x, y) > 2.7 && !inBuilding({ x, y }, 0.3) && !isOpen({ x, y }) && !wet({ x, y }),
+    streets, driving, colliders, closeUps, foliage: planted.slice(0, 2).flatMap(group => group.children), graph, clearance, inCampus, roads, stalls, lamps, at, signMaterial, roadMaterials,
     spots: placeSpots, updateStops, signal: { x: signal.position.x, y: -signal.position.z, flow, show: signal.userData.show },
     bounds: { west, south }, buildings: boxes,
     shapes: {
@@ -562,11 +557,17 @@ export function buildWorld(scene, elements) {
     },
     // Feet height: raised paving at the gate and Vendhar Square, road crown, or bare ground.
     heightAt(x, y) {
-      if (x > -12 && x < 30 && y > -67 && y < -53) return 0.075
-      if (Math.hypot(x + 177, y + 78) < 7.8) return 0.11
       const g = at['Arch Gate'], v = at['Vendhar Square']
       if (x > g.x - 21 && x < g.x - 1 && Math.abs(y + g.z) < 27) return 0.48
       if (x > v.x - 21 && x < v.x + 7 && Math.abs(y + v.z) < 67) return 0.42
+      if (streets.onWalk(x, y)) return PAVING
+      if (Math.hypot(x - 45.5, y + 80.5) < 7) return 0.14
+      if (Math.abs(x + 150) < 6.5 && Math.abs(y + 55) < 7) {
+        if (Math.abs(x + 150) < 2.4 && Math.abs(y + 55.65) < 3.5) return 0.24 + 0.14 * Math.min(2, Math.floor((3.5 - Math.abs(y + 55.65)) / 0.24))
+        return 0.11
+      }
+      if (x > -12 && x < 30 && y > -67 && y < -53) return 0.075
+      if (Math.hypot(x + 177, y + 78) < 7.8) return 0.11
       if (Math.abs(x - entrance.x) < 13 && y > entrance.y - 1.4 && y < entrance.y + 6.6) return 0.31
       return clearance.heightAt(x, y)
     },

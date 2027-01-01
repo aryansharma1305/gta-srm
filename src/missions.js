@@ -13,7 +13,7 @@ export const MISSIONS = [
     id: 'chai', title: 'CHAI RUN', start: 'Vendhar Square', hour: 17, reward: 800, fragile: 3,
     intro: 'Five friends, five chais, one scooty. Three hard bumps and the chai is gone.',
     steps: [
-      { to: 'Coffee House', time: 240, text: 'Pick up the chai at Coffee House' },
+      { to: 'Coffee House', time: 375, text: 'Pick up the chai at Coffee House' },
       { to: 'Vendhar Square', time: 240, text: 'Bring it back before it goes cold' },
     ],
     win: 'Hot chai delivered. You are the group favourite.', lose: 'Cold chai. The group chat has muted you.',
@@ -34,8 +34,8 @@ export const MISSIONS = [
     id: 'biryani', title: 'BIRYANI EXPRESS', start: 'Coffee House', hour: 19.4, reward: 1800, fragile: 4, loaded: true,
     intro: 'Three hungry blocks, one scooty. Slow down for speed breakers or the biryani lands before you do.',
     steps: [
-      { to: 'Estancia Apartments', time: 190, text: 'First plate: Estancia Apartments' },
-      { to: 'Paari Hostel', time: 270, text: 'Second plate: Paari Hostel' },
+      { to: 'Estancia Apartments', time: 495, text: 'First plate: Estancia Apartments' },
+      { to: 'Paari Hostel', time: 320, text: 'Second plate: Paari Hostel' },
       { to: 'Abode Valley', time: 170, text: 'Last plate: Abode Valley' },
     ],
     win: 'Five stars from everyone. Even the warden ordered.', lose: 'Refund issued. Out of your pocket.',
@@ -45,7 +45,7 @@ export const MISSIONS = [
     intro: 'You forgot your ID card and every guard on campus knows. Lose them, then hide at Estancia.',
     steps: [
       { escape: true, time: 240, text: 'Lose security. Stay 45 m away, or respray the scooty' },
-      { to: 'Estancia Apartments', time: 240, text: 'Lie low at Estancia Apartments' },
+      { to: 'Estancia Apartments', time: 515, text: 'Lie low at Estancia Apartments' },
     ],
     win: 'What ID card? They were looking for someone else.', lose: 'Found you. The form has 14 pages.',
   },
@@ -69,6 +69,17 @@ export const MISSIONS = [
     ],
     win: 'Record signed. Lab cleared.', lose: 'The record needs another signature.',
   },
+  {
+    id: 'circuit', title: 'CLOCK TOWER SPRINT', start: 'Clock Tower', hour: 16.35, reward: 650, timed: true,
+    intro: 'Chola, Tech Park road, back to the clock. Beat your time.',
+    steps: [
+      { to: 'Chola statue', time: 49, radius: 10, text: 'Take the hostel road to Chola' },
+      { to: 'North road', time: 43, radius: 10, text: 'Take the north exit at Chola' },
+      { to: 'Tech Park road', time: 48, radius: 10, text: 'Turn right towards Tech Park' },
+      { to: 'Clock Tower', time: 43, radius: 8, text: 'Turn right and finish at the clock' },
+    ],
+    win: 'Lap complete.', lose: 'Missed the checkpoint. Try braking before the turn.',
+  },
 ]
 
 export function createMissions() {
@@ -82,7 +93,7 @@ export function createMissions() {
   }
   return Object.assign(state, {
     begin(mission) {
-      Object.assign(state, { active: mission, inClass: false, step: 0, left: mission.steps[0].time, bumps: 0, count: 0 })
+      Object.assign(state, { active: mission, inClass: false, elapsed: 0, step: 0, left: mission.steps[0].time, bumps: 0, count: 0 })
     },
     submit: passed => state.inClass && finish(passed ? 'win' : 'lose'),
     fail: () => state.active && finish('lose'),
@@ -93,10 +104,12 @@ export function createMissions() {
     // near(place) says whether the player stands at that place. seen: { knocked, stars } this frame. Returns an event or undefined.
     update(dt, near, { knocked = 0, stars = 0, riding, down } = {}) {
       if (!state.active || state.inClass) return
+      state.elapsed += dt
       state.left -= dt
       if (state.left <= 0) return finish('lose')
       const steps = state.active.steps, { to, knock, escape, park, foot, radius = 7 } = steps[state.step]
       state.count += knocked
+      if (state.active.timed && (!riding || down)) return
       if ((park || foot) && (riding || down)) return
       if (knock ? state.count < knock : escape ? stars > 0 : !near(to, radius)) return
       if (steps[state.step].lesson) {

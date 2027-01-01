@@ -119,3 +119,21 @@ test('Auto Anna follows the mapped service road in both directions', () => {
     for (let i = 0; i < 100; i++) assert.ok(path.getPoint(i / 100).distanceTo(path.getPoint((i + 1) / 100)) < 8.5)
   }
 })
+
+test('the sprint needs four ridden checkpoints, keeps elapsed time across splits and resets on retry', () => {
+  const s = createMissions(), circuit = MISSIONS.find(m => m.id === 'circuit')
+  s.begin(circuit)
+  const checkpoint = (dt, riding = true, down = false) => s.update(dt, name => name === circuit.steps[s.step].to, { riding, down })
+  assert.equal(checkpoint(2, false), undefined)
+  assert.equal(checkpoint(1, true, true), undefined)
+  assert.equal(checkpoint(20).type, 'step')
+  assert.equal(s.elapsed, 23)
+  assert.equal(checkpoint(15).type, 'step')
+  assert.equal(checkpoint(22).type, 'step')
+  assert.equal(checkpoint(16).type, 'win')
+  assert.equal(s.elapsed, 76)
+  assert.ok(s.done.has('circuit'))
+  s.begin(circuit)
+  assert.equal(s.elapsed, 0)
+  assert.equal(checkpoint(60).type, 'lose')
+})

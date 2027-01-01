@@ -36,7 +36,7 @@ export function addAvenue(scene, origin, colliders, surface) {
   }
   const colors = ['#921f27', '#252739', '#e9e6dc', '#203a65', '#252525']
   for (let i = 0; i < 5; i++) {
-    const x = 14.4 + i * 1.42, z = 5.03, p = point(x, z)
+    const x = 14.4 + i * 1.42, z = 6.65, p = point(x, z)
     if (colliders.push(p.x, -p.z, 0.87).hit) continue
     const bike = parked('bike', colors[i])
     bike.position.set(x, 0.02, z)
@@ -56,6 +56,7 @@ export function addJuiceCart(scene, origin, colliders) {
   const cart = new THREE.Group(), pieces = []
   const box = (c, w, h, d, x, y, z) => pieces.push([c, new THREE.BoxGeometry(w, h, d).translate(x, y, z)])
   const steel = '#33383b', red = '#af3721', cream = '#fff0c2', wood = '#945734'
+  for (let i = -4; i <= 4; i++) box(i % 2 ? '#b18872' : '#aa826c', 0.47, 0.065, 4.1, i * 0.475, -0.032, 0)
   box(wood, 2.45, 0.12, 1.1, 0, 0.9, 0)
   box('#14665b', 2.38, 0.41, 1.04, 0, 0.68, 0)
   for (const side of [-1, 1]) {

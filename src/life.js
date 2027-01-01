@@ -1,3 +1,4 @@
+import { createFootpaths } from './footpaths.js'
 import * as THREE from 'three'
 import { GUARD, createPerson, randomDye, studentLook, walk, loiter } from './people.js'
 import { addPack } from './student.js'
@@ -81,10 +82,9 @@ export function createLife(scene, world, loose) {
     const person = createPerson(look, chases ? undefined : randomDye(random))
     person.visible = false
     scene.add(person)
-    const side = random() < 0.5 ? 1 : -1, gap = 0.9 + random()
-    return { person, chases, speed: 1.1 + random() * 0.5, fall: null, ready: false, offset: e => side * (e.kind === 'path' ? 0.5 : e.width / 2 + gap) }
+    return { person, chases, speed: 1.1 + random() * 0.5, fall: null, ready: false }
   }
-  const strolls = e => !e.trunk
+  const footpaths = createFootpaths(world.streets, world.colliders, random)
   const students = Array.from({ length: PEOPLE }, (_, i) => {
     const w = pedestrian(studentLook(random))
     addPack(w.person, i % 5 - 1, i % 4 !== 0)
@@ -98,7 +98,8 @@ export function createLife(scene, world, loose) {
   ].map(([look, x, z, heading, bag]) => {
     const person = createPerson(look)
     if (bag >= 0) addPack(person, bag)
-    person.position.set(x, 0, z)
+    const point = world.cart.localToWorld(new THREE.Vector3(x, 0, z))
+    person.position.set(x, Math.max(0, world.heightAt(point.x, -point.z) - world.cart.position.y), z)
     person.rotation.y = heading
     world.cart.add(person)
     return person
@@ -154,7 +155,7 @@ export function createLife(scene, world, loose) {
       if ((scan -= dt) <= 0) {
         scan = 1.5
         roadsNear = edgesNear(player, 50, 260, e => !e.wrong && e.kind !== 'path')
-        walksNear = edgesNear(player, 14, 95, strolls)
+        walksNear = footpaths.nearby(player, 20, 98)
       }
 
       for (const v of vehicles) {
@@ -221,7 +222,11 @@ export function createLife(scene, world, loose) {
           if (!player.down) {
             player.x += nx * (reach - gap)
             player.y += ny * (reach - gap)
-            if (player.riding) Object.assign(player.motion, { x: player.x, y: player.y })
+            if (player.riding) {
+              const { x, y } = world.streets.fit(player.x, player.y, player.heading)
+              Object.assign(player, { x, y })
+              Object.assign(player.motion, { x, y })
+            }
           }
           if (closing > 0.3 && !player.down) {
             // Both sides get the same push; the lighter one moves more.
@@ -272,52 +277,13 @@ export function createLife(scene, world, loose) {
         if (i >= active) return void (w.person.visible = w.ready = false)
         if (w.ready && far(w, player) > 125) w.ready = false
         if (!w.ready && w.fall) w.fall = null
-        // Friends leave class in pairs, side by side on the same section of pavement.
         if (!w.ready) {
           const friend = i % 4 === 1 && students[i - 1]
-          if (friend?.ready && !friend.fall && far(friend, player) > 12) {
-            const side = Math.sign(friend.offset(friend.edge))
-            Object.assign(w, { from: friend.from, edge: friend.edge, s: Math.max(0, friend.s - 0.38),
-              speed: friend.speed, offset: e => friend.offset(e) + side * 0.78 })
-            if (advance(w, 0, strolls)) Object.assign(w, w.aim, { ready: true })
-          } else if (!appear(w, walksNear, strolls) || far(w, player) < 10) {
-            return void (w.ready = w.person.visible = false)
-          }
+          const pair = friend?.ready && far(friend, player) > 14 && friend
+          if (!footpaths.spawn(w, walksNear, students, pair)) return void (w.person.visible = false)
         }
-        const gap = far(w, player)
-        const pace = rush && i % 6 === 2 ? 3.15 : w.speed
-        if (!w.fall) {
-          if (!advance(w, pace * dt, strolls)) return void (w.ready = false)
-          const ease = 1 - Math.exp(-dt * 4)
-          w.x += (w.aim.x - w.x) * ease
-          w.y += (w.aim.y - w.y) * ease
-          w.angle = turnTo(w.angle, w.aim.angle, 1 - Math.exp(-dt * 6))
-          // A horn gives pedestrians time to step aside before the bike arrives.
-          const dx = w.x - player.x, dy = w.y - player.y
-          const ahead = dx * Math.cos(player.heading) + dy * Math.sin(player.heading)
-          const lateral = -dx * Math.sin(player.heading) + dy * Math.cos(player.heading)
-          if (honk && player.riding && ahead > 0 && ahead < 16 && Math.abs(lateral) < 2.4) {
-            const shift = (lateral < 0 ? -1 : 1) * dt * 3.4
-            w.x -= Math.sin(player.heading) * shift
-            w.y += Math.cos(player.heading) * shift
-            w.angle = turnTo(w.angle, Math.atan2(-dy, -dx), 1 - Math.exp(-dt * 5))
-          }
-          // Hop out of the way of a scooter.
-          if (player.riding && gap > 0 && gap < 5 && player.speed > 3) {
-            w.x += ((w.x - player.x) / gap) * dt * 3.4
-            w.y += ((w.y - player.y) / gap) * dt * 3.4
-          }
-          const free = world.colliders.push(w.x, w.y, 0.3)
-          w.x = free.x
-          w.y = free.y
-          if (gap < 0.95 && player.riding && player.speed > 4) {
-            const { vx, vy } = player.motion
-            w.fall = tumble(w.person, new THREE.Vector3(vx * 0.75, 1.6 + player.speed * 0.12, -vy * 0.75), new THREE.Vector3(vy, 0, vx).multiplyScalar(0.3), physical)
-            events.push({ type: 'student', force: player.speed })
-            player.push(vx * -0.28, vy * -0.28)
-          }
-        }
-        show(w, w.fall ? 0 : pace)
+        const pace = rush && i % 6 === 2 ? 2.97 : w.speed
+        show(w, footpaths.advance(w, pace, dt, player, honk))
       })
 
       const chasing = Math.min(GUARDS, stars * 2)
@@ -325,15 +291,18 @@ export function createLife(scene, world, loose) {
       guards.forEach((w, i) => {
         if (i < chasing) {
           if (!w.ready || far(w, player) > 110) {
-            if (!appear(w, walksNear.filter(({ from }) => far(graph[from], player) > 30 && (graph[from].x - player.x) * Math.cos(player.heading) + (graph[from].y - player.y) * Math.sin(player.heading) < 0), strolls)) return
+            const behind = walksNear.filter(p => far(p, player) > 30 && (p.x - player.x) * Math.cos(player.heading) + (p.y - player.y) * Math.sin(player.heading) < 0)
+            if (!footpaths.spawn(w, behind, guards)) return void (w.person.visible = w.ready = false)
             if (far(w, player) < 28) return void (w.ready = false) // never out of thin air next to you
           }
           const gap = far(w, player), wanted = Math.atan2(player.y - w.y, player.x - w.x)
           w.angle = turnTo(w.angle, wanted, 1 - Math.exp(-dt * 6))
           const pace = 5.4 + stars * 0.35
           const next = world.colliders.push(w.x + Math.cos(w.angle) * pace * dt, w.y + Math.sin(w.angle) * pace * dt, 0.32)
-          w.x = next.x
-          w.y = next.y
+          const allowed = (x, y) => world.streets.onWalk(x, y) || world.streets.onRoad(x, y)
+          if (allowed(next.x, next.y)) { w.x = next.x; w.y = next.y }
+          else if (allowed(next.x, w.y)) w.x = next.x
+          else if (allowed(w.x, next.y)) w.y = next.y
           closest = Math.min(closest, gap)
           if (gap < 1.3 && player.speed < 7 && !player.down) events.push({ type: 'caught' })
           show(w, pace)

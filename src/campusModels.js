@@ -1,3 +1,4 @@
+import { clockModel } from './assets.js'
 import * as T from 'three'
 import { tinted } from './batch.js'
 import { signMesh } from './landmarks.js'
@@ -101,38 +102,33 @@ function java() {
 }
 
 function clock() {
-  const { group, box, column, build } = assembly()
-  box('#ae6645', 2.55, 10.8, 2.55, 0, 5.4, 0)
-  for (const x of [-1.25, 1.25]) for (const z of [-1.25, 1.25]) box(ivory, 0.28, 11, 0.28, x, 5.5, z)
-  for (const h of [0.4, 1, 8.6, 11.4, 11.7]) box(ivory, 3.5, 0.25, 3.5, 0, h, 0)
-  column(green, 0.08, 2.6, 2.05, 0, 12.8, 0, 4)
-  column(brass, 0.04, 0.18, 1.1, 0, 14, 0)
-  const hands = []
+  const { group, column, oval, build } = assembly()
+  const hands = [], enamel = new T.MeshStandardMaterial({ color: '#161c28' })
+  group.add(clockModel)
+  column('#a77f63', 7, 7, 0.12, 0, 0.055, 0, 64)
+  column('#637634', 6.8, 6.8, 0.08, 0, 0.10, 0, 64)
+  for (let i = 0; i < 54; i++) {
+    const angle = i * Math.PI / 27, x = 5.97 * Math.cos(angle), z = 5.97 * Math.sin(angle)
+    oval(i % 2 ? '#45602c' : '#50782f', 0.59, 0.41, 0.59, x, 0.28, z)
+    oval(i % 3 ? '#ef9824' : '#dc4742', 0.14, 0.115, 0.14, x, 0.68, z)
+  }
   for (let i = 0; i < 4; i++) {
-    const face = assembly()
-    face.oval(brass, 1.12, 1.12, 0.1, 0, 0, 1.3)
-    face.oval(ivory, 1.03, 1.03, 0.06, 0, 0, 1.37)
-    for (let k = 0; k < 12; k++) {
-      const a = k * Math.PI / 6
-      face.box(green, 0.06, 0.19, 0.04, Math.sin(a) * 0.88, Math.cos(a) * 0.88, 1.43, -a)
-    }
-    for (const len of [0.52, 0.78]) {
-      const hand = new T.Mesh(new T.BoxGeometry(0.075, len, 0.04).translate(0, len / 2, 0), new T.MeshBasicMaterial({ color: '#132529' }))
-      hand.position.z = 1.48
-      face.group.add(hand)
+    const dial = new T.Group()
+    dial.rotation.y = i * Math.PI / 2
+    group.add(dial)
+    for (const length of [0.78, 1.11]) {
+      const hand = new T.Mesh(new T.BoxGeometry(0.088, length, 0.038).translate(0, length / 2, 0), enamel)
+      hand.position.set(0, 10.71, 2.32 + (hands.length % 2) * 0.05)
+      dial.add(hand)
       hands.push(hand)
     }
-    face.group.position.y = 10
-    face.group.rotation.y = i * Math.PI / 2
-    group.add(face.build())
   }
-  group.userData.tick = hour => hands.forEach((h, i) => { h.rotation.z = -hour * Math.PI * 2 / (i % 2 ? 1 : 12) })
-  group.scale.setScalar(0.88)
+  group.userData.tick = hour => hands.forEach((hand, i) => {
+    hand.rotation.z = -hour * Math.PI * (i % 2 ? 2 : 1 / 6)
+  })
   return build()
 }
 
-// The crown, sash, folded drape, white cornices and pink plinth follow the
-// SRM statue photo by Yercaud-elango. Proportions and temple are stylised.
 function chola() {
   const { group, box, column, sign, build } = assembly()
   const pink = '#f1c1ad'
@@ -183,7 +179,25 @@ function chola() {
     }
     box(ivory, 0.23, 0.14, 4.4, x, 1.23, 0)
   }
-  // Small stepped shrine at the back of the roundabout.
+  return build()
+}
+
+// Separate compound on the north side of the road, east of the statue.
+function temple() {
+  const { column, box, sign, build } = assembly()
+  box('#ba987d', 13, 0.12, 14, 0, 0.05, -5)
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 12; i++) box(i % 2 ? '#b94132' : ivory, 0.34, 1.22, 0.26, side * (2.36 + 0.34 * i), 0.63, 0)
+    box('#e5b462', 4.08, 0.15, 0.39, side * 4.23, 1.29, 0)
+    box('#bf4432', 0.27, 1.2, 11.7, side * 6.2, 0.6, -5.85)
+  }
+  for (let i = 0; i < 3; i++) box('#785f53', 4.8, 0.14, 7 - i * 0.48, 0, 0.17 + 0.14 * i, -4.35)
+  box('#f6cf7f', 6.7, 3, 4, 0, 1.5, -8.4)
+  box(teak, 1.8, 2.53, 0.12, 0, 1.31, -6.34)
+  box('#9b422b', 7.2, 0.27, 4.56, 0, 3, -8.4)
+  box('#983e2d', 4.66, 0.57, 0.18, 0, 2.77, -2.71)
+  sign('OM SHRI SELVA VINAYAGAR', 4.29, 0.32, 0, 2.78, -2.6)
+
   for (const x of [-1.7, 1.7]) for (const z of [-5.6, -3.3]) column('#bc7742', 0.2, 0.23, 2.8, x, 1.5, z, 8)
   for (let i = 0; i < 5; i++) {
     const w = 4.8 - i * 0.8
@@ -194,18 +208,26 @@ function chola() {
   return build()
 }
 
-export function buildStops(scene, solid, spots) {
-  const court = java(), tower = clock(), statue = chola()
+export function buildStops(scene, solid, spots, paving) {
+  const court = java(), tower = clock(), statue = chola(), shrine = temple()
   court.position.set(9, 0, 53)
-  tower.position.set(17.6, 0, 51)
+  tower.position.set(45.5, 0, 80.5)
+  shrine.position.set(-150, 0, 60)
   statue.position.set(-177, 0, 78)
-  scene.add(court, tower, statue)
+  scene.add(court, tower, statue, shrine)
   solid(court, -21, -40, 21, -0.12)
   for (const x of [-19.1, -11.55, -3.85, 3.85, 11.55, 19.1]) solid(court, x - 0.16, 1.4, x + 0.16, 1.72, false)
   for (const [x, z] of tableSpots) solid(court, x - 0.72, z - 1.25, x + 0.72, z + 0.69, false)
-  solid(tower, -1.6, -1.6, 1.6, 1.6)
-  solid(statue, -2.6, -6, 2.6, 2)
-  spots['Java Green'] = { x: 7.5, y: -66.25, heading: 1.7, pitch: -0.12 }
+  solid(tower, -3.45, -3.45, 3.45, 3.45)
+  solid(statue, -2.6, -2, 2.6, 2)
+  solid(shrine, -3.46, -10.46, 3.46, -6.3)
+  for (const side of [-1, 1]) {
+    solid(shrine, side * 6.2 - 0.15, -11.7, side * 6.2 + 0.15, 0.1)
+    solid(shrine, side * 4.23 - 2.04, -0.16, side * 4.23 + 2.04, 0.16)
+    for (const z of [-5.6, -3.3]) solid(shrine, side * 1.7 - 0.21, z - 0.21, side * 1.7 + 0.21, z + 0.21)
+  }
+  spots['Clock Tower'] = { x: 52.5, y: -43, heading: -1.59, pitch: -0.17 }
+  spots['Java Green'] = { x: 7.5, y: -69.5, heading: 1.7, pitch: -0.12 }
   spots['Chola statue'] = { x: -180, y: -89, heading: 1.57, pitch: -0.12 }
   spots['Abode Valley'].heading = 1.32
   const friend = createPerson('Female_Adult_12')
@@ -230,7 +252,7 @@ export function buildStops(scene, solid, spots) {
     solid(b.group, -1.6, -0.1, 1.6, 0.1, false)
   }
   const auto = parked('auto', '#eca71d')
-  auto.position.set(-405.9, 0.04, 805)
+  auto.position.set(-405.9, paving, 805)
   auto.rotation.y = 1.29
   scene.add(auto)
   solid(auto, -1.35, -0.65, 1.35, 0.65, false)

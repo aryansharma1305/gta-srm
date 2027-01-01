@@ -43,11 +43,11 @@ const canvas = renderer.domElement
 const scene = new THREE.Scene()
 const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.15, 12000)
 
-function start(elements) {
+function start(elements, streetData) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(16000, 16000).rotateX(-Math.PI / 2), earthMaterial(16000))
   ground.receiveShadow = true
   scene.add(ground)
-  const world = buildWorld(scene, elements)
+  const world = buildWorld(scene, elements, streetData)
   const climate = createClimate(scene, renderer), effects = createEffects(renderer, scene, camera)
   const mirrorRoads = createWetRoads(renderer, scene, camera, world.roadMaterials)
   const loose = createLoose(scene, world), tracks = createTracks(scene), grass = createGrass(scene, world)
@@ -60,13 +60,14 @@ function start(elements) {
   let journey
   const stopNames = ['Abode Valley', 'Arch Gate', 'Java Green']
   const localStop = () => !missions.active && starts.find(s => stopNames.includes(s.mission.start) &&
-    (s.mission.start === 'Java Green' ? Math.abs(player.x - 9) < 20 && player.y >= -68 && player.y < -52 : near(s, 10)))
+    (s.mission.start === 'Java Green' ? Math.abs(player.x - 9) < 20 && player.y >= -75 && player.y < -52 : near(s, 10)))
   let saved = {}
   try { saved = JSON.parse(localStorage.getItem('gta-srm')) ?? {} } catch { /* damaged save: start fresh */ }
   let cash = Number.isFinite(saved.cash) ? saved.cash : 100, stars = 0, calm = 0, playing = false, showLabels = false, hurt = 0, immune = 0, retry
+  let bestLap = Number.isFinite(saved.bestLap) && saved.bestLap > 0 ? saved.bestLap : 0
   if (Array.isArray(saved.done)) saved.done.forEach(id => missions.done.add(id))
-  hud.jobs(MISSIONS, missions.done)
-  const save = () => localStorage.setItem('gta-srm', JSON.stringify({ cash, done: [...missions.done], juice, coat }))
+  hud.jobs(MISSIONS, missions.done, bestLap)
+  const save = () => localStorage.setItem('gta-srm', JSON.stringify({ cash, done: [...missions.done], juice, coat, bestLap }))
 
   // Strong effects start switched off for people who ask their system for less motion.
   const calmly = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -147,10 +148,13 @@ function start(elements) {
 
   const travel = name => {
     const spot = world.spots[name]
+    hurt = 0
     // At Paari look east along the avenue towards the first turn.
-    player.place(spot.x, spot.y, spot.heading ?? (name === 'Paari Hostel' ? -0.035 : roadHeading(spot)))
+    const heading = player.riding && name === 'Java Green' ? 0 :
+      player.riding && name === 'Paari Hostel' ? Math.PI - 0.035 : spot.heading
+    player.place(spot.x, spot.y, heading ?? (name === 'Paari Hostel' ? -0.035 : roadHeading(spot)))
     player.pitch = spot.pitch ?? 0.16
-    if (!player.riding) player.callScooter()
+    if (!player.riding) player.callScooter(name === 'Paari Hostel' ? Math.PI - 0.035 : name === 'Java Green' ? 0 : spot.heading)
     life.reset()
   }
   const finish = event => {
@@ -167,15 +171,21 @@ function start(elements) {
         player.pitch = 0.13
         return hud.note(phone ? 'Hold Run and push forward.' : 'Hold Shift + W to run.', 2.5)
       }
-      return hud.note(next.text)
+      return hud.note(event.mission.timed ? `${missions.elapsed.toFixed(1)} s · ${next.text}` : next.text)
     }
     const won = event.type === 'win'
     if (won) cash += event.mission.reward
-    hud.banner(won ? 'MISSION PASSED' : 'MISSION FAILED', won ? `${event.mission.win} +₹${event.mission.reward}` : event.mission.lose, won ? 'good' : 'bad')
+    let result = event.mission.win
+    if (won && event.mission.timed) {
+      const record = !bestLap || missions.elapsed < bestLap
+      if (record) bestLap = missions.elapsed
+      result = `${missions.elapsed.toFixed(1)} s · ${record ? 'Personal best' : 'Best ' + bestLap.toFixed(1) + ' s'}`
+    }
+    hud.banner(won ? 'MISSION PASSED' : 'MISSION FAILED', won ? `${result} +₹${event.mission.reward}` : event.mission.lose, won ? 'good' : 'bad')
     won ? audio.good() : audio.bad()
     retry = won ? undefined : event.mission
     save()
-    hud.jobs(MISSIONS, missions.done)
+    hud.jobs(MISSIONS, missions.done, bestLap)
     const following = MISSIONS.find(m => !missions.done.has(m.id))
     setTimeout(() => {
       if (missions.active) return
@@ -199,11 +209,16 @@ function start(elements) {
     climate.hour = mission.hour
     climate.setWeather(mission.id === 'curfew' ? 'rain' : 'clear')
     stars = Math.max(stars, mission.stars ?? 0)
+    if (mission.start === 'Java Green' || mission.start === 'Paari Hostel') {
+      // Leave each side of the divided avenue in its signed direction.
+      const stop = world.spots[mission.start]
+      player.place(stop.x, stop.y, mission.start === 'Java Green' ? 0 : Math.PI - 0.035)
+    }
     if (!player.riding) {
       player.callScooter()
       player.mount()
     }
-    hud.note(mission.intro, 4)
+    hud.note(mission.timed && bestLap ? `Beat your best lap of ${bestLap.toFixed(1)} s` : mission.intro, 4)
   }
   const again = () => {
     if (!retry || missions.active) return
@@ -275,7 +290,12 @@ function start(elements) {
       if (!player.riding && !near(player.bike, 3.2)) hud.note('Your scooty is not here. Press G to call it.')
       if (player.mount() === false) hud.note('Slow down before getting off.', 2)
     },
-    KeyG: () => player.riding || player.callScooter(),
+    KeyG: () => {
+      if (player.riding) return
+      player.callScooter()
+      const gap = Math.hypot(player.bike.x - player.x, player.bike.y - player.y)
+      if (gap >= 3.2) hud.note(`Scooty at the nearest kerb · ${Math.ceil(gap)} m away`, 3)
+    },
     KeyE: act,
     KeyR: again,
     KeyT: unstick,
@@ -601,9 +621,11 @@ function start(elements) {
 THREE.DefaultLoadingManager.onProgress = (url, done, all) => { $('play').style.setProperty('--loaded', `${Math.round((done / Math.max(all, 90)) * 100)}%`) }
 
 try {
-  const [response] = await Promise.all([fetch('/campus.json'), loadAssets(), loadPeople().then(loadVehicles)])
-  if (!response.ok) throw new Error(`HTTP ${response.status}`)
-  start((await response.json()).elements)
+  const [response, streetFile] = await Promise.all([fetch('/campus.json'), fetch('/streets.json'), loadAssets(), loadPeople().then(loadVehicles)])
+  for (const file of [response, streetFile]) if (!file.ok) throw new Error(`${file.url} HTTP ${file.status}`)
+  const map = await response.json(), streetData = await streetFile.json()
+  if (streetData.source !== map.osm3s.timestamp_osm_base) throw new Error('Rebuild the street mesh with scripts/streets.py')
+  start(map.elements, streetData)
 } catch (error) {
   console.error(error)
   $('play').textContent = 'Not loaded'
